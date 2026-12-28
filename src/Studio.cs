@@ -26,6 +26,10 @@ namespace Sight {
         readonly List<Tween> animations=new List<Tween>();
         bool Motion {get{return allowMotion && settings.Animate;}}
 
+        internal static float FitScale(float dpi,Size work) {
+            return Math.Min(dpi,Math.Min((work.Width-12f)/W,(work.Height-12f)/H));
+        }
+
         internal Studio(Settings s,Func<double> readClock=null,float forcedScale=0,
                         Func<DisplayTarget[]> readScreens=null) {
             settings=s;
@@ -47,7 +51,8 @@ namespace Sight {
             var area=Screen.PrimaryScreen.WorkingArea;
             float dpi;
             using(var g=Graphics.FromHwnd(IntPtr.Zero)) dpi=g.DpiX/96f;
-            scale=forcedScale>0?forcedScale:Math.Min(dpi,Math.Min((area.Width-12f)/W,(area.Height-12f)/H));
+            // Tests can render a full virtual surface even when Windows caps the native form.
+            scale=forcedScale>0?forcedScale:FitScale(dpi,area.Size);
             ClientSize=new Size((int)Math.Round(W*scale),(int)Math.Round(H*scale));
             Location=new Point(area.Left+(area.Width-Width)/2,area.Top+(area.Height-Height)/2);
             enabled=Native.Windows && settings.OverlayOn;

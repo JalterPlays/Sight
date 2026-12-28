@@ -156,6 +156,19 @@ namespace Sight {
                 } finally {Registry.CurrentUser.DeleteSubKey(key,false);}
             }
             DesktopChecks();
+            if(Native.Windows) {
+                string key=TemporarySettings();
+                try {
+                    var s=new Settings(key){OverlayOn=false,Bindings=new Keys[3]};
+                    double now=0;
+                    using(var w=new Studio(s,()=>now)) {
+                        w.Show();Application.DoEvents();
+                        w.allowMotion=true; // Exercise animated updates even on a reduced-motion runner.
+                        w.UpdateInteraction(ref now);
+                        w.Close();
+                    }
+                } finally {Registry.CurrentUser.DeleteSubKey(key,false);}
+            }
         }
 
         static void DesktopChecks() {

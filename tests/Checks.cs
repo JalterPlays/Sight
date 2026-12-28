@@ -532,7 +532,24 @@ namespace Sight {
                 using(var window=new Studio(s,()=>now,zoom)){
                     var expected=new Size((int)Math.Round(W*zoom),(int)Math.Round(H*zoom));
                     Console.WriteLine("Scale {0:P0} expected {1}, actual {2}, client {3}",zoom,expected,window.Size,window.ClientSize);
-                    Check(window.Size==expected && window.ClientSize==expected,"DPI fit at "+zoom);
+                    // WinForms limits a top-level window to the desktop tracking size.
+                    // Verify both that native limit and the complete, unclipped virtual drawing.
+                    var maximum=SystemInformation.MaxWindowTrackSize;
+                    var nativeSize=Native.Windows?new Size(Math.Min(expected.Width,maximum.Width),
+                        Math.Min(expected.Height,maximum.Height)):expected;
+                    Check(window.Size==nativeSize && window.ClientSize==nativeSize,"Native window geometry at "+zoom);
+                    using(var full=new Bitmap(expected.Width,expected.Height)) {
+                        using(var g=Graphics.FromImage(full)) window.DrawFrame(g);
+                        Check(full.GetPixel((int)(904*zoom),(int)(610*zoom)).ToArgb()==Art.Panel.ToArgb(),
+                            "Tray button rendered at the bottom right at "+zoom);
+                        Check(full.GetPixel((int)(640*zoom),(int)(529*zoom)).ToArgb()==Art.Accent.ToArgb(),
+                            "Outline control at requested scale "+zoom);
+                    }
+                    var work=Screen.PrimaryScreen.WorkingArea.Size;
+                    float fitted=FitScale(zoom,work);
+                    Check(fitted<=zoom && Math.Round(W*fitted)<=work.Width-12 && Math.Round(H*fitted)<=work.Height-12,
+                        "Production DPI fit at "+zoom);
+                    Check(FitScale(zoom,new Size(3840,2160))==zoom,"Full requested scale on a 4K display");
                     if(args.Length==1) window.Snap(System.IO.Path.Combine(args[0],"ui"+(int)(100*zoom)+".png"));
                     if(!Native.Windows && zoom>=1 && zoom<=1.5f) window.Interaction(ref now);
                 }
