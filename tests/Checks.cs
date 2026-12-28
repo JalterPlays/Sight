@@ -516,13 +516,23 @@ namespace Sight {
             float mid=t.Get(80);t.To(0,80,100);
             Check(mid==t.Get(80) && mid>0 && mid<1 && t.Get(180)==0,"Tween reversal");
             Application.EnableVisualStyles();
+            Console.WriteLine("Editor workspace {0}, maximum window {1}",Screen.PrimaryScreen.WorkingArea,SystemInformation.MaxWindowTrackSize);
             StudioChecks();
+            Console.WriteLine("Profiles, shortcuts, tray and displays passed");
+            using(var editor=new Studio(new Settings())) {
+                var area=Screen.PrimaryScreen.WorkingArea;
+                Console.WriteLine("Default editor bounds {0}, client {1}",editor.Bounds,editor.ClientSize);
+                Check(area.Contains(editor.Bounds) && editor.ClientSize.Width==Math.Round(W*editor.scale)
+                    && editor.ClientSize.Height==Math.Round(H*editor.scale),"Default editor fits the Windows working area");
+            }
             foreach(float zoom in new[]{.8f,1f,1.25f,1.5f,2f}) {
                 if(!Native.Windows) DisplayInteraction(zoom);
                 double now=0;
                 var s=new Settings();
                 using(var window=new Studio(s,()=>now,zoom)){
-                    Check(window.Width==Math.Round(944*zoom) && window.Height==Math.Round(640*zoom),"DPI fit");
+                    var expected=new Size((int)Math.Round(W*zoom),(int)Math.Round(H*zoom));
+                    Console.WriteLine("Scale {0:P0} expected {1}, actual {2}, client {3}",zoom,expected,window.Size,window.ClientSize);
+                    Check(window.Size==expected && window.ClientSize==expected,"DPI fit at "+zoom);
                     if(args.Length==1) window.Snap(System.IO.Path.Combine(args[0],"ui"+(int)(100*zoom)+".png"));
                     if(!Native.Windows && zoom>=1 && zoom<=1.5f) window.Interaction(ref now);
                 }
