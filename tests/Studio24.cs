@@ -183,7 +183,19 @@ namespace Sight {
                         options.MinimizeToTray=true;
                     } else {w.Press(ShortcutsBtn);w.Press(TrayOption);w.Press(DoneBtn);}
                     Check(options.MinimizeToTray,"Windows tray preference");
-                    if(Native.Windows) w.Press(TrayBtn);else w.HideToTray();
+                    if(Native.Windows) {
+                        // Use an uncommon combination and release it before leaving this test.
+                        const Keys combo=Keys.Control|Keys.Alt|Keys.Shift|Keys.F9;
+                        Check(w.shortcuts.Bind(1,combo)==null && w.shortcuts.Index(2)==1,
+                            "Windows registers an available combination");
+                        var msg=Message.Create(w.Handle,0x0312,new IntPtr(2),IntPtr.Zero);
+                        w.WndProc(ref msg);
+                        Check(options.Profiles.Selected==1,"A Windows hotkey message switches the active profile");
+                        Check(w.shortcuts.Bind(1,Keys.None)==null && w.shortcuts.Index(2)<0,
+                            "Windows shortcut can be released");
+                        w.SelectProfile(0);
+                        w.Press(TrayBtn);
+                    } else w.HideToTray();
                     Application.DoEvents();
                     Check(w.inTray && !w.Visible && w.tray.Visible,"Hide to notification area");
                     w.BuildTrayMenu();w.BuildTrayMenu();
@@ -194,8 +206,17 @@ namespace Sight {
                     w.Identify();
                     Check(w.badges.Count==w.displays.Screens.Length,"Identify Windows displays");
                     w.DismissIdentification();
-                    w.ToggleOverlay();
+                    w.SetOffset(false,11);w.SetOffset(true,-8);
+                    w.HideToTray();Application.DoEvents();
+                    w.ToggleOverlay();Application.DoEvents();
                     Check(w.layer==null || !w.layer.Visible || w.layer.Protected,"Display only after Windows confirms capture exclusion");
+                    if(Native.Windows) {
+                        var screen=w.displays.Active;
+                        Console.WriteLine("Windows overlay protected={0}, visible={1}, position={2}",w.layer.Protected,
+                            w.layer.Visible,w.layer.Bounds);
+                        Check(!w.covered && w.layer.Visible==w.layer.Protected,"Tray overlay follows Windows capture status");
+                        if(Native.Supported()) Check(w.layer.Bounds==screen.AtOffset(11,-8),"Apply signed offsets on Windows");
+                    }
                     if(!Native.Windows) w.secure=true;
                     if(w.secure) {
                         w.ToggleOverlay();
