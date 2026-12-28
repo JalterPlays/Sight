@@ -1,0 +1,18 @@
+# Local builds and test output
+*.exe
+*.pdb
+*.exe.config
+[Bb]in/
+[Oo]bj/
+TestResults/
+
+# IDEs, artwork tools and local OS files
+.vs/
+.idea/
+*.user
+*.suo
+__pycache__/
+*.py[cod]
+*.svg~
+.DS_Store
+Thumbs.db
