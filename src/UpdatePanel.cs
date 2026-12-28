@@ -214,8 +214,6 @@ namespace Sight {
             }
         }
         void DrawUpdateButton() {
-            a.Box(313,22,64,24,7,Art.Panel);
-            a.Label("v"+Updates.Display(Updates.Installed),345,33,12,Art.Secondary,true,1);
             float h=Highlight(CheckId);
             bool busy=updateRequest!=null;
             Color icon=busy?Art.Accent:Art.Mix(Art.Text,Art.Accent,h);

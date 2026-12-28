@@ -1,14 +1,24 @@
 # Sight
 
-Sight is a lightweight crosshair editor for Windows. Choose a cross, dot, ring, T, or diagonal, then adjust its color, dimensions, opacity, and outline. The click-through overlay stays centered on the primary display.
+Sight is a lightweight crosshair editor for Windows. Choose a cross, dot, ring, T, or diagonal, then adjust its color, dimensions, opacity, and outline. The click-through overlay stays centered on your chosen screen.
 
-![Sight 2.2 with the sunset preview and crosshair controls](docs/preview.png)
+**[Download Sight 2.3.0](https://github.com/JalterPlays/Sight/raw/refs/tags/v2.3.0/dist/Sight.exe)** · [Release notes](https://github.com/JalterPlays/Sight/releases/tag/v2.3.0) · [SHA-256](https://raw.githubusercontent.com/JalterPlays/Sight/refs/tags/v2.3.0/dist/SHA256.txt)
+
+![Sight 2.3 with the crosshair screen menu open on a simulated three-screen desktop](docs/preview.png)
 
 [Watch the 15-second demo](docs/demo.mp4)
 
-## Download and update
+## Choose the crosshair screen
 
-**[Download Sight 2.2.0](https://github.com/JalterPlays/Sight/raw/refs/tags/v2.2.0/dist/Sight.exe)** · [All releases](https://github.com/JalterPlays/Sight/releases)
+In Sight 2.3.0, open **Screen 1** (or the current screen number) in the title bar, beside **Update Sight**. Choose a monitor by number, resolution and position. The crosshair moves immediately. You can keep the editor open on a different monitor.
+
+- **Follow primary** is the default. Sight follows changes to the primary display in Windows. The button shows **Auto**.
+- Choose a numbered screen to keep using that display even when another one becomes primary. Sight remembers the selection when you close the editor.
+- **Temporary** means the saved monitor is disconnected. Sight uses the primary display until the saved one returns. Choose **Follow primary** to clear that preference.
+
+Sight uses the full screen area, including the space occupied by the taskbar. It remembers the Windows monitor interface when available and falls back to the display device name for virtual or remote screens. If Windows assigns a different identity after a port or driver change, select the screen again. To choose between mirrored screens, first switch Windows to **Extend** with **Win + P**.
+
+## Download and update
 
 Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges. The executable is unsigned.
 
@@ -44,10 +54,11 @@ Minimize Sight to see the overlay. While editing, Sight hides the crosshair if i
 | **Ctrl + Alt + X** | Toggle the desktop overlay |
 | **Tab** / **Shift + Tab** | Move between controls |
 | **Enter** / **Space** | Activate a focused control |
+| **F4** or **↓** on the screen selector | Open the menu. Use the arrow keys, then **Enter** to select or **Esc** to dismiss |
 | **Arrow keys** / **Shift + arrow keys** | Adjust a slider by one or five |
 | **Home** / **End** | Set a slider to its minimum or maximum |
 
-Closing the editor exits Sight and saves your preferences in `HKEY_CURRENT_USER\Software\SightCrosshair`. Sight reads colors, dimensions, opacity, and outline from the original version. **Reset** restores the default crosshair while keeping the scene, zoom, and motion preferences.
+Closing the editor exits Sight and saves your preferences in `HKEY_CURRENT_USER\Software\SightCrosshair`. Sight reads colors, dimensions, opacity, and outline from the original version. **Reset** restores the default crosshair while keeping the screen, scene, zoom, and motion preferences.
 
 ## Check screenshot behavior
 
@@ -65,7 +76,9 @@ Clone the repository or extract a source ZIP. In the project folder, run these c
 .\Sight.exe
 ```
 
-The build uses the Windows .NET Framework C# compiler and embeds the artwork. The [automated checks](tests/Checks.cs) use simulated GitHub responses, temporary files and local graphics. They cover release selection, anonymous access, redirect handling, package integrity, backup and restore, crosshair geometry, animation and layout. Additional interactive checks run on a Linux virtual display under Mono. Test Snipping Tool separately on Windows.
+The build uses the Windows .NET Framework C# compiler and embeds the artwork. The [automated checks](tests/Checks.cs) use simulated displays and GitHub responses, temporary files and local graphics. They cover screen selection and reconnection, release selection, anonymous access, redirect handling, package integrity, backup and restore, crosshair geometry, animation and layout. Additional interactive checks run on a Linux virtual display under Mono.
+
+For a Windows display test, put two monitors in extended mode with different scaling. Position the second to the left or above the first. Select it in Sight and check the center while the editor is on the other display. Disconnect and reconnect it, then restart Sight and check the saved choice. Repeat the Snipping Tool check on the selected screen.
 
 ### Publish an update
 

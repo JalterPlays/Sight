@@ -21,6 +21,7 @@ namespace Sight {
         internal Color Ink = Palette[0];
         internal bool Outline = true, Animate = true;
         internal int Scene, Zoom = 1;
+        internal string ScreenKey = ""; // Empty follows the Windows primary display.
 
         internal static int Clamp(int n, int low, int high) { return Math.Max(low,Math.Min(n,high)); }
         internal int Minimum(int i) {
@@ -69,6 +70,7 @@ namespace Sight {
                     s.Animate=Read(key,"Animate",1)!=0;
                     s.Scene=Clamp(Read(key,"Scene",0),0,2);
                     s.Zoom=Clamp(Read(key,"Zoom",1),0,2);
+                    s.ScreenKey=key.GetValue("OverlayScreen",null,RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
                 }
             } catch(System.IO.IOException) {} catch(UnauthorizedAccessException) {} catch(System.Security.SecurityException) {}
             return s;
@@ -84,6 +86,7 @@ namespace Sight {
                     key.SetValue("Animate",Animate?1:0);
                     key.SetValue("Scene",Scene);
                     key.SetValue("Zoom",Zoom);
+                    key.SetValue("OverlayScreen",ScreenKey);
                     return true;
                 }
             } catch(System.IO.IOException) {} catch(UnauthorizedAccessException) {} catch(System.Security.SecurityException) {}

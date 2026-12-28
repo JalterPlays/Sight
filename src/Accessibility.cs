@@ -28,6 +28,7 @@ namespace Sight {
             public override string Name {get{return form.ItemLabel(id);}}
             public override string Description {
                 get {
+                    if(id==ScreenId) return form.ScreenDescription;
                     if(id==ViewUpdate && form.update!=null)
                         return form.updateTitle+". "+form.updateDetail+" "+form.updateHint;
                     return null;
@@ -42,6 +43,7 @@ namespace Sight {
             }
             public override AccessibleRole Role {
                 get {
+                    if(id==ScreenId) return AccessibleRole.ButtonDropDown;
                     if(id>=Slider && id<Slider+5) return AccessibleRole.Slider;
                     if(id==OutlineId || id==AnimateId || id==OverlayBtn) return AccessibleRole.CheckButton;
                     if(id>=ShapeId && id<MoreColor || id>=SceneId && id<ResetId) return AccessibleRole.RadioButton;
@@ -50,6 +52,7 @@ namespace Sight {
             }
             public override string Value {
                 get {
+                    if(id==ScreenId) return form.displays.Active==null?"No screen":form.displays.Active.Name;
                     if(Role==AccessibleRole.Slider) return form.settings.Values[id-Slider].ToString();
                     if(id==MoreColor || id==Hex) return "#"+(form.settings.Ink.ToArgb()&0xffffff).ToString("X6");
                     return null;
@@ -68,6 +71,7 @@ namespace Sight {
             public override AccessibleStates State {
                 get {
                     var state=form.Available(id)?AccessibleStates.Focusable:AccessibleStates.Unavailable;
+                    if(id==ScreenId) state|=form.ScreenMenuOpen?AccessibleStates.Expanded:AccessibleStates.Collapsed;
                     if(form.focused==id) state|=AccessibleStates.Focused;
                     if(form.Selected(id)) state|=AccessibleStates.Checked;
                     return state;

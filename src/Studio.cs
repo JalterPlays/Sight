@@ -26,8 +26,11 @@ namespace Sight {
         readonly List<Tween> animations=new List<Tween>();
         bool Motion {get{return allowMotion && settings.Animate;}}
 
-        internal Studio(Settings s,Func<double> readClock=null,float forcedScale=0) {
+        internal Studio(Settings s,Func<double> readClock=null,float forcedScale=0,
+                        Func<DisplayTarget[]> readScreens=null) {
             settings=s;
+            connectedScreens=readScreens??DisplayTarget.Connected;
+            displays=new DisplaySelection(connectedScreens(),s.ScreenKey);
             var stopwatch=Stopwatch.StartNew();
             clock=readClock??(()=>stopwatch.Elapsed.TotalMilliseconds);
             Text="Sight — Crosshair editor";
@@ -53,7 +56,13 @@ namespace Sight {
             LayoutItems();
             SetUpField();
             a=new Art(scale);
-            animations.AddRange(new[]{sceneAnim,sceneFade,zoomAnim,shapeAnim,pulse,resetAnim,enabledAnim,outlineAnim,motionAnim,updateReveal});
+            animations.AddRange(new[]{sceneAnim,sceneFade,zoomAnim,shapeAnim,pulse,resetAnim,enabledAnim,outlineAnim,motionAnim,updateReveal,screenArrow});
+            displayChange.Tick+=(sender,e)=>{
+                displayChange.Stop();
+                if(closing) return;
+                ReloadScreens();
+                KeepEditorVisible();
+            };
             for(int i=0;i<Count;i++) animations.Add(hovers[i]=new Tween());
             for(int i=0;i<5;i++) animations.Add(sliders[i]=new Tween());
             frames.Tick+=(sender,e)=>{
@@ -102,11 +111,12 @@ namespace Sight {
             RefreshDesktop();
         }
         void RefreshDesktop() {
-            if(!shown || closing || layer==null) return;
-            var r=Screen.PrimaryScreen.Bounds;
-            var target=new Rectangle(r.Left+r.Width/2-64,r.Top+r.Height/2-64,128,128);
-            covered=pickerOpen || editing && WindowState!=FormWindowState.Minimized && Bounds.IntersectsWith(target);
-            layer.RefreshMark(mark,settings,enabled,covered);
+            if(!shown || closing) return;
+            var target=displays.Active==null?Rectangle.Empty:displays.Active.OverlayBounds;
+            covered=pickerOpen || (ScreenMenuOpen && screenMenu.Bounds.IntersectsWith(target)) ||
+                (editing && WindowState!=FormWindowState.Minimized && Bounds.IntersectsWith(target));
+            if(layer==null) return;
+            layer.RefreshMark(mark,settings,target,enabled,covered);
             secure=layer.Protected;
             float targetState=secure?1:0;
             enabledAnim.To(targetState,clock(),165);
@@ -164,6 +174,7 @@ namespace Sight {
             if(!Available(id)) return;
             if(id>=CheckId) {HandleUpdate(id);return;}
             CloseUpdatePanel();
+            if(id==ScreenId) {OpenScreenMenu();return;}
             if(id==CloseBtn) {Close();return;}
             if(id==MinBtn) {WindowState=FormWindowState.Minimized;return;}
             if(id==OverlayBtn) {
@@ -224,6 +235,7 @@ namespace Sight {
                 if(Available(item)) hovers[item].To(1,now,125);
                 if(item==AnimateId && !allowMotion) note="Animations are disabled in Windows settings.";
                 else if(item==OverlayBtn && enabled && !secure) note="Retry Windows capture exclusion";
+                else if(item==ScreenId) note=ScreenDescription;
                 else if(slider) note=Available(item)?"Drag the track, click the value to type, or use the arrow keys.":"This shape does not use "+ItemLabel(item).ToLowerInvariant()+".";
                 else if(item==CheckId) note="Install the latest release and restart Sight if an update is available.";
                 else if(item==AccessId) note=keyVisible?"Manage private GitHub access":"View releases on GitHub";
@@ -313,6 +325,10 @@ namespace Sight {
             }
             if(k==Keys.Escape) {keyFocus=false;Invalidate();return true;}
             if(focused>=0 && Available(focused)) {
+                if(focused==ScreenId && (k==Keys.Down || k==Keys.Up || keyData==Keys.F4)) {
+                    keyFocus=true;
+                    ActivateItem(ScreenId);return true;
+                }
                 if(k==Keys.Enter || k==Keys.Space) {ActivateItem(focused);return true;}
                 int d=k==Keys.Left||k==Keys.Down?-1:k==Keys.Right||k==Keys.Up?1:0;
                 int i=focused-Slider;
@@ -334,14 +350,13 @@ namespace Sight {
                 Point pt=PointToClient(new Point((short)packed,(short)(packed>>16)));
                 if(pt.Y>=0 && pt.Y<67*scale && Hit(pt)<0) m.Result=(IntPtr)2;
             }
-            if(m.Msg==0x7e || m.Msg==0x31e) {
-                if(WindowState==FormWindowState.Normal && Screen.AllScreens.Length>0 &&
-                    !Array.Exists(Screen.AllScreens,s=>s.WorkingArea.IntersectsWith(new Rectangle(Left,Top,Width,30)))) {
-                    var r=Screen.PrimaryScreen.WorkingArea;
-                    Location=new Point(r.Left+Math.Max(0,(r.Width-Width)/2),r.Top+Math.Max(0,(r.Height-Height)/2));
-                }
-                RefreshDesktop();
+            const int DisplayChange=0x7e,DeviceChange=0x219,DeviceNodesChanged=7;
+            if(m.Msg==DisplayChange || (m.Msg==DeviceChange && m.WParam.ToInt64()==DeviceNodesChanged)) {
+                // Let Windows finish its display changes and WinForms invalidate its screen cache.
+                displayChange.Stop();
+                displayChange.Start();
             }
+            if(m.Msg==0x31e) RefreshDesktop();
             if(m.Msg==0x1a) {allowMotion=Native.MotionAllowed();Sync(false);Animate();}
         }
         protected override void OnFormClosing(FormClosingEventArgs e) {
@@ -362,7 +377,8 @@ namespace Sight {
             if(disposing && !closing) closing=true;
             if(disposing && a!=null) {
                 if(updateRequest!=null) updateRequest.Cancel();
-                frames.Dispose();hint.Dispose();
+                frames.Dispose();hint.Dispose();displayChange.Dispose();
+                if(screenMenu!=null) screenMenu.Dispose();
                 if(layer!=null) layer.Dispose();
                 mark.Dispose();previewMark.Dispose();field.Font.Dispose();a.Dispose();a=null;
             }

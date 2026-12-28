@@ -6,9 +6,9 @@ using System.Windows.Forms;
 namespace Sight {
     internal sealed partial class Studio : Form {
         const int W=944, H=640;
-        const int OverlayBtn=0, MinBtn=1, CloseBtn=2, Minus=3, Plus=4, SceneId=5, ResetId=8,
-            ShapeId=9, ShadeId=14, MoreColor=21, Hex=22, Slider=23, OutlineId=28, AnimateId=29, CheckId=30,
-            AccessId=31, DismissUpdate=32, ViewUpdate=33, UpdateAction=34, Count=35;
+        const int ScreenId=0, OverlayBtn=1, MinBtn=2, CloseBtn=3, Minus=4, Plus=5, SceneId=6, ResetId=9,
+            ShapeId=10, ShadeId=15, MoreColor=22, Hex=23, Slider=24, OutlineId=29, AnimateId=30, CheckId=31,
+            AccessId=32, DismissUpdate=33, ViewUpdate=34, UpdateAction=35, Count=36;
         static readonly string[] sceneNames={"Sunset","Night","Grid"};
         static readonly string[] styleNames={"Cross","Dot","Ring","T shape","Diagonal"};
         static readonly string[] colors={"Spring green","Sky blue","Violet","Pink","Coral","Gold","White"};
@@ -18,6 +18,7 @@ namespace Sight {
             regions[id]=new Rectangle(x,y,w,h); names[id]=name;
         }
         void LayoutItems() {
+            Add(ScreenId,252,16,214,36,"Crosshair screen");
             Add(OverlayBtn,684,12,124,44,"Desktop overlay");
             Add(MinBtn,839,12,40,44,"Minimize");
             Add(CloseBtn,888,12,40,44,"Close");
@@ -40,7 +41,7 @@ namespace Sight {
         }
         bool Available(int id) {
             if(id<0 || id>=VisibleItems) return false;
-            if(id==CheckId || id==AccessId) return updateRequest==null;
+            if(id==ScreenId || id==CheckId || id==AccessId) return updateRequest==null;
             if(id==OverlayBtn) return Native.Windows;
             if(id==AnimateId) return allowMotion;
             if(id==Minus) return settings.Zoom>0;
@@ -73,8 +74,10 @@ namespace Sight {
         void Header() {
             a.Logo(44,34);
             a.Label("Sight",72,32,25,Art.White,true);
-            a.Line(158,24,158,44,Art.Border,1);
-            a.Label("Crosshair editor",180,34,14,Art.Secondary);
+            a.Box(150,22,64,24,7,Art.Panel);
+            a.Label("v"+Updates.Display(Updates.Installed),182,33,12,Art.Secondary,true,1);
+            a.Line(233,23,233,45,Art.Border,1);
+            DrawScreenButton();
             DrawUpdateButton();
             string state=enabled && !secure && Native.Windows?"Retry":"Overlay";
             a.Label(state,746,34,14,Available(OverlayBtn)?Art.Text:Art.Secondary,false,2);
@@ -223,7 +226,8 @@ namespace Sight {
             a.Box(0,579,W,1,0,Art.Border);
             string status;
             Color c=Art.Secondary;
-            if(!Native.Windows) status="Preview only  ·  Windows required for overlay";
+            if(displays.Active==null) status="No screen connected";
+            else if(!Native.Windows) status="Preview only  ·  Windows required for overlay";
             else if(!enabled) status="Overlay off";
             else if(!secure) {status="Capture exclusion unavailable. Overlay blocked.";c=Art.Rgb(0xffba77);}
             else {

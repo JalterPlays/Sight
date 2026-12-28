@@ -9,11 +9,20 @@ namespace Sight {
         internal static readonly bool Windows=Environment.OSVersion.Platform==PlatformID.Win32NT;
         [DllImport("user32.dll")] internal static extern bool RegisterHotKey(IntPtr h,int id,uint mod,uint key);
         [DllImport("user32.dll")] internal static extern bool UnregisterHotKey(IntPtr h,int id);
-        [DllImport("user32.dll")] internal static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
         [DllImport("user32.dll")] internal static extern bool SystemParametersInfo(uint action,uint param,out int value,uint flags);
         [DllImport("user32.dll")] internal static extern bool SetWindowDisplayAffinity(IntPtr h,uint mode);
         [DllImport("user32.dll")] internal static extern bool GetWindowDisplayAffinity(IntPtr h,out uint mode);
         [DllImport("dwmapi.dll")] internal static extern int DwmSetWindowAttribute(IntPtr h,int attribute,ref int value,int size);
+        internal static void InitializeDpi() {
+            // Use physical pixels on every display, including mixed-DPI desktops.
+            try {
+                var perMonitorV2=new IntPtr(-4);
+                if(SetProcessDpiAwarenessContext(perMonitorV2)) return;
+            } catch(EntryPointNotFoundException) {}
+            SetProcessDPIAware();
+        }
         internal static bool MotionAllowed() {
             int allowed;
             return !Windows || !SystemParametersInfo(0x1042,0,out allowed,0) || allowed!=0;
@@ -61,11 +70,10 @@ namespace Sight {
             uint mode;
             return IsHandleCreated && Native.GetWindowDisplayAffinity(Handle,out mode) && mode==ExcludeFromCapture;
         }
-        internal void RefreshMark(Bitmap image,Settings settings,bool enabled,bool overEditor) {
+        internal void RefreshMark(Bitmap image,Settings settings,Rectangle target,bool enabled,bool overEditor) {
             mark=image;
-            if(!enabled || !supported) { Hide(); Protected=false; return; }
-            var bounds=Screen.PrimaryScreen.Bounds;
-            Location=new Point(bounds.Left+bounds.Width/2-Crosshair.Center,bounds.Top+bounds.Height/2-Crosshair.Center);
+            if(!enabled || !supported || target.IsEmpty) { Hide(); Protected=false; return; }
+            if(Bounds!=target) Bounds=target;
             var key=Color.FromArgb(1,2,3);
             if(settings.Ink.ToArgb()==key.ToArgb()) key=Color.FromArgb(2,3,4);
             if(key!=TransparencyKey) {
@@ -88,7 +96,7 @@ namespace Sight {
 
     internal static class Program {
         [STAThread] static void Main(string[] args){
-            if(Native.Windows) Native.SetProcessDPIAware();
+            if(Native.Windows) Native.InitializeDpi();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if(args.Length>0 && args[0]=="--sight-apply"){Installer.RunWorker(args);return;}

@@ -64,6 +64,93 @@ namespace Sight {
             s.Zoom=2;s.Scene=2;s.Animate=false;s.Reset();
             Check(s.Style==Shape.Cross && s.Zoom==2 && s.Scene==2 && !s.Animate,"Reset scope");
         }
+        static void DisplayGeometry() {
+            var main=new DisplayTarget("main",3,new Rectangle(0,0,2560,1440),true);
+            var left=new DisplayTarget("left",2,new Rectangle(-1080,-240,1080,1920),false);
+            var above=new DisplayTarget("above",4,new Rectangle(313,-1079,1919,1079),false);
+            var right=new DisplayTarget("right",5,new Rectangle(2560,150,3840,2160),false);
+            var below=new DisplayTarget("below",6,new Rectangle(120,1440,1920,1080),false);
+            var screens=new[]{left,main,above,right,below};
+            Check(DisplayTarget.ScreenNumber(@"\\.\DISPLAY10",1)==10 &&
+                  DisplayTarget.ScreenNumber(@"\\.\display2",3)==2 &&
+                  DisplayTarget.ScreenNumber("Remote desktop",4)==4,"Display numbers use the device name");
+            Check(new DisplaySelection(screens,"").Active==main,"Default to the actual primary, not index zero");
+            Check(new DisplaySelection(screens,null).Automatic,"Old settings follow primary");
+            Check(new DisplaySelection(screens,"LEFT").Active==left,"Display identity ignores case");
+            Check(new DisplaySelection(new DisplayTarget[0],"left").Active==null,"No displays during reconfiguration");
+            Check(new DisplaySelection(new[]{left,right},"").Active==left,"Usable screen when no primary is reported");
+            Check(main.OverlayBounds==new Rectangle(1216,656,128,128),"Primary full-screen center");
+            Check(left.OverlayBounds==new Rectangle(-604,656,128,128),"Negative portrait coordinates");
+            Check(above.OverlayBounds==new Rectangle(1208,-604,128,128),"Odd dimensions above primary");
+            Check(right.OverlayBounds==new Rectangle(4416,1166,128,128),"4K screen right of primary");
+            Check(below.OverlayBounds==new Rectangle(1016,1916,128,128),"Offset screen below primary");
+            Check(left.Position(main)=="Left of primary" && above.Position(main)=="Above primary" &&
+                  right.Position(main)=="Right of primary" && below.Position(main)=="Below primary" &&
+                  main.Position(main)=="Primary","Spatial descriptions");
+            var reconnected=new DisplayTarget("left",7,new Rectangle(0,0,1920,1080),true);
+            var previous=new DisplayTarget("main",2,new Rectangle(-2560,0,2560,1440),false);
+            var rearranged=new[]{previous,reconnected};
+            Check(new DisplaySelection(rearranged,"").Active==reconnected,"Automatic follows primary change");
+            Check(new DisplaySelection(rearranged,"main").Active==previous,"Fixed screen stays pinned after primary change");
+            Check(new DisplaySelection(rearranged,"left").Active==reconnected,"Use identity after renumbering");
+            var fallback=new DisplaySelection(rearranged,"above");
+            Check(fallback.Fallback && !fallback.Automatic && fallback.Active==reconnected,"Disconnected screen fallback");
+            var s=new Settings {ScreenKey="above"};
+            s.Reset();
+            Check(s.ScreenKey=="above","Reset preserves the screen");
+        }
+        static void DisplayInteraction(float scale) {
+            var primary=new DisplayTarget("p",1,new Rectangle(0,0,1920,1080),true);
+            var other=new DisplayTarget("s",2,new Rectangle(-1440,-100,1440,2560),false);
+            var attached=new[]{primary,other};
+            var changes=attached;
+            var prefs=new Settings();
+            using(var form=new Studio(prefs,null,scale,()=>changes)) {
+                form.Show(); Application.DoEvents();
+                form.editing=true;
+                form.Location=new Point(520,280);
+                form.RefreshDesktop();
+                var position=form.Location;
+                Check(form.covered && form.displays.Active==primary,"Hide when editor covers the primary target");
+                var button=form.AccessibilityObject.GetChild(ScreenId);
+                Check(button.Role==AccessibleRole.ButtonDropDown && button.Value=="Screen 1" &&
+                    button.Description.Contains("primary"),"Accessible screen picker");
+                form.ClickAt(310,34);
+                Application.DoEvents();
+                Check(form.ScreenMenuOpen && form.screenMenu.Items.Count==3,"Open picker with auto and two screens");
+                Check((button.State&AccessibleStates.Expanded)!=0 && ((ScreenRow)form.screenMenu.Items[0]).Checked,
+                    "Automatic mode initially marked");
+                var row=(ScreenRow)form.screenMenu.Items[2];
+                Check(row.AccessibleName.Contains("1440 × 2560") && row.AccessibleName.Contains("Left"),"Describe each target");
+                row.PerformClick();
+                Check(!form.ScreenMenuOpen && prefs.ScreenKey=="s" && form.displays.Active==other &&
+                    form.Location==position && !form.covered,"Choose the other screen without moving the editor");
+                Check(button.Value=="Screen 2" && (button.State&AccessibleStates.Collapsed)!=0,"Announce new target");
+                form.Key(Keys.Down);
+                Application.DoEvents();
+                Check(form.ScreenMenuOpen && ((ScreenRow)form.screenMenu.Items[2]).Checked,"Keyboard reopens at the selection");
+                changes=new[]{primary};
+                var message=Message.Create(form.Handle,0x007e,IntPtr.Zero,IntPtr.Zero);
+                form.WndProc(ref message);
+                PumpUntil(()=>form.displays.Fallback);
+                Check(!form.ScreenMenuOpen && form.displays.Active==primary && prefs.ScreenKey=="s" &&
+                    form.ScreenDescription.Contains("disconnected"),"Hot unplug closes stale choices but keeps preference");
+                changes=new DisplayTarget[0];
+                form.ReloadScreens();
+                form.OpenScreenMenu();
+                Check(!form.ScreenMenuOpen && form.displays.Active==null && button.Value=="No screen","Handle an empty screen list");
+                changes=new[]{other,primary};
+                form.ReloadScreens();
+                Check(form.displays.Active==other && !form.displays.Fallback,"Reconnect in a different order");
+                form.Key(Keys.Enter);
+                ((ScreenRow)form.screenMenu.Items[0]).PerformClick();
+                Check(prefs.ScreenKey=="" && form.displays.Automatic && form.displays.Active==primary,"Return to follow primary");
+                form.ClickAt(876,97);
+                Check(form.displays.Automatic && !form.ScreenMenuOpen,"No menu remains after editing");
+                form.Close();
+                Application.DoEvents();
+            }
+        }
         sealed class GitHubStub : HttpMessageHandler {
             readonly Func<HttpRequestMessage,HttpResponseMessage> handler;
             internal GitHubStub(Func<HttpRequestMessage,HttpResponseMessage> reply) {handler=reply;}
@@ -281,7 +368,7 @@ namespace Sight {
             while(!condition() && limit.ElapsedMilliseconds<3000) {
                 Application.DoEvents();System.Threading.Thread.Sleep(5);
             }
-            Check(condition(),"Timed out waiting for update UI");
+            Check(condition(),"Timed out waiting for UI");
         }
         void UpdateInteraction(ref double now) {
             var pending=new TaskCompletionSource<UpdateResult>();
@@ -290,6 +377,7 @@ namespace Sight {
             ClickAt(575,34);ClickAt(575,34);
             PumpUntil(()=>calls>0);
             Check(calls==1 && updateRequest!=null && !Available(CheckId) && Spinner,"Prevent duplicate requests");
+            Check(!Available(ScreenId),"Keep screen menu out of the transfer controls");
             ClickAt(620,150);
             Check(settings.Style==Shape.Dot,"Editing stays responsive");
             var transfer=new TaskCompletionSource<Installer>();
@@ -405,6 +493,7 @@ namespace Sight {
         }
         [STAThread] internal static void Main(string[] args) {
             Geometry();
+            DisplayGeometry();
             UpdateChecks();
             var t=new Tween(0);
             t.To(1,0,200);
@@ -412,6 +501,7 @@ namespace Sight {
             Check(mid==t.Get(80) && mid>0 && mid<1 && t.Get(180)==0,"Tween reversal");
             Application.EnableVisualStyles();
             foreach(float zoom in new[]{.8f,1f,1.25f,1.5f,2f}) {
+                if(!Native.Windows) DisplayInteraction(zoom);
                 double now=0;
                 var s=new Settings();
                 using(var window=new Studio(s,()=>now,zoom)){
