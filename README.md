@@ -8,7 +8,7 @@ Sight is a lightweight crosshair editor for Windows. Choose a cross, dot, ring, 
 
 ## Download and update
 
-**[Download Sight.exe](https://github.com/JalterPlays/Sight/releases/latest/download/Sight.exe)** · [All releases](https://github.com/JalterPlays/Sight/releases)
+**[Download Sight 2.2.0](https://github.com/JalterPlays/Sight/raw/refs/tags/v2.2.0/dist/Sight.exe)** · [All releases](https://github.com/JalterPlays/Sight/releases)
 
 Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges. The executable is unsigned.
 
@@ -17,7 +17,7 @@ Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Fra
 Starting with 2.2, click **Update Sight** in the title bar. If GitHub has a newer stable release, Sight downloads it, verifies the package, saves your settings, replaces the executable and restarts automatically. It keeps the original filename and folder. No GitHub account, CLI or token is needed for public releases. The arrow beside **Update Sight** opens the release history.
 
 - Updates run only when you click the button. Use **Cancel** or **Esc** during a download to stop it.
-- Sight accepts a single uploaded `Sight.exe` from the latest stable release of `JalterPlays/Sight`. It checks the file size, SHA-256 digest, assembly name and version. It ignores drafts, prereleases and unbuilt changes on `main`.
+- Sight accepts a single verified `Sight.exe` from the latest stable release of `JalterPlays/Sight`. It checks the file size, SHA-256 digest, assembly name and version. It ignores drafts, prereleases and unbuilt changes on `main`.
 - A temporary copy of the current app waits for Sight to exit and replaces the original file with a backup. If the new version fails to launch or exits before the editor opens, the helper attempts to restore and reopen the previous version. If startup stalls, the backup stays in the adjacent `Sight-update-…` folder as `previous.bin`.
 - If the folder is read-only, move the executable to a writable folder. If verification fails, keep the installed copy and check the [release page](https://github.com/JalterPlays/Sight/releases).
 
@@ -76,7 +76,8 @@ The build uses the Windows .NET Framework C# compiler and embeds the artwork. Th
    ((Get-FileHash -Algorithm SHA256 .\Sight.exe).Hash.ToLowerInvariant() + '  Sight.exe') | Set-Content -Encoding ascii .\SHA256.txt
    ```
 
-3. Tag the corresponding commit with the matching version, for example `v2.2.0`. Attach `Sight.exe` and `SHA256.txt` to a GitHub release and publish it as the latest stable version. Keep the app under 32 MiB. The updater uses GitHub's asset digest when available and the release checksum file as a fallback.
-4. Keep the restart handshake in [src/Installer.cs](src/Installer.cs) compatible with older versions. Test installation from the previous release, including a path containing spaces.
+3. For a standard release, tag the corresponding commit with the matching version, for example `v2.2.0`. Attach `Sight.exe` and `SHA256.txt` to a GitHub release and publish it as the latest stable version. Keep the app under 32 MiB. The updater uses GitHub's asset digest when available and the release checksum file as a fallback.
+4. A release can also link to static files on its tag, as in 2.2.0. Put `dist/Sight.exe` and `dist/SHA256.txt` on the release commit only. Include a separate line in the release description with `<!-- sight-dist-v1 SIZE SHA256 -->`, replacing `SIZE` with the decimal byte count and `SHA256` with 64 lowercase hex digits. Sight only fetches the fixed path on the matching tag. It ignores download URLs in the notes.
+5. Keep the restart handshake in [src/Installer.cs](src/Installer.cs) compatible with older versions. Test installation from the previous release, including a path containing spaces.
 
 The [C# source](src/) uses Windows Forms and System.Drawing. The [assets](assets/) directory includes the ready-to-build PNG and ICO files. To regenerate them, run `python assets/scenes.py` with Inkscape installed and `python assets/icon.py` with Inkscape and ImageMagick's `convert` command available.

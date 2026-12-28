@@ -130,6 +130,25 @@ namespace Sight {
                 }
             }
         }
+        static void TaggedChecks() {
+            var digest=Installer.Digest(Encoding.UTF8.GetBytes(Payload));
+            string marker="<!-- sight-dist-v1 6 "+digest+" -->";
+            string json="{\"tag_name\":\"v2.8.0\",\"draft\":false,\"prerelease\":false,\"assets\":[],\"body\":\"Release notes\\r\\n"+marker+"\\r\\n\"}";
+            var plan=Updates.ParseRelease(Encoding.UTF8.GetBytes(json),new Version(2,2,0,0));
+            Check(plan.State==UpdateState.Newer && plan.Package.DistTag=="v2.8.0","Tagged release metadata");
+            using(var http=new HttpClient(new GitHubStub(req=>{
+                Check(req.RequestUri.AbsoluteUri=="https://api.github.com/repos/JalterPlays/Sight/contents/dist/Sight.exe?ref=v2.8.0",
+                    "Fetch only Sight.exe from the selected tag");
+                Check(req.Headers.Authorization==null && req.Headers.Accept.ToString()=="application/vnd.github.raw+json","Public tagged file");
+                return Reply(200,Payload);
+            }))) {
+                Check(Encoding.UTF8.GetString(Updates.Download(http,null,plan,null,CancellationToken.None).GetAwaiter().GetResult())==Payload,
+                    "Verify the tagged executable");
+            }
+            foreach(string bad in new[]{marker+"\\n"+marker,marker.Replace(digest,"bad"),marker.Replace(" 6 "," 99000000 "),marker.Replace(" 6 "," https://example.org/ ")})
+                Check(Updates.ParseRelease(Encoding.UTF8.GetBytes(json.Replace(marker,bad)),new Version(2,2,0,0)).State!=UpdateState.Newer,
+                      "Reject invalid static package metadata");
+        }
         static void AnonymousChecks() {
             int attempts=0;
             using(var client=new HttpClient(new GitHubStub(req=>{
@@ -204,6 +223,7 @@ namespace Sight {
         }
         static void UpdateChecks() {
             AnonymousChecks();
+            TaggedChecks();
             InstallerChecks();
             using(var cancelled=new CancellationTokenSource()){
                 cancelled.Cancel();

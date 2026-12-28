@@ -39,7 +39,8 @@ namespace Sight {
     internal static class Updates {
         internal const string Project="https://github.com/JalterPlays/Sight";
         internal static readonly Version Installed=typeof(Updates).Assembly.GetName().Version;
-        const string Api="https://api.github.com/repos/JalterPlays/Sight/releases";
+        const string Repo="https://api.github.com/repos/JalterPlays/Sight";
+        const string Api=Repo+"/releases";
         const int MaxMetadata=1024*1024, MaxPackage=32*1024*1024;
         [DataContract]
         internal sealed class Asset {
@@ -48,8 +49,11 @@ namespace Sight {
             [DataMember(Name="size")] public long Size {get;set;}
             [DataMember(Name="digest")] public string Digest {get;set;}
             [DataMember(Name="state")] public string State {get;set;}
+            // Only ParseRelease can select a tagged file. Never read a URL
+            // or a download location from the release description.
+            internal string DistTag;
             internal bool Valid(int limit) {
-                return Id>0 && State=="uploaded" && Size>0 && Size<=limit;
+                return (Id>0 || DistTag!=null) && State=="uploaded" && Size>0 && Size<=limit;
             }
         }
         [DataContract]
@@ -57,6 +61,7 @@ namespace Sight {
             [DataMember(Name="tag_name",IsRequired=true)] public string Tag {get;set;}
             [DataMember(Name="draft",IsRequired=true)] public bool Draft {get;set;}
             [DataMember(Name="prerelease",IsRequired=true)] public bool Prerelease {get;set;}
+            [DataMember(Name="body")] public string Body {get;set;}
             [DataMember(Name="assets")] public Asset[] Assets {get;set;}
         }
         internal static string Display(Version version) {
@@ -93,6 +98,17 @@ namespace Sight {
                     if(checksum!=null) return invalid;
                     checksum=item;
                 }
+            }
+            // A static release may keep the build in dist/ on its own tag
+            // instead of uploading attachments. Require a single pinned digest.
+            if(package==null && !String.IsNullOrEmpty(info.Body)) {
+                var record=Regex.Matches(info.Body,@"(?m)^<!-- sight-dist-v1 ([1-9][0-9]{0,7}) ([a-f0-9]{64}) -->\r?$");
+                if(record.Count>1) return invalid;
+                if(record.Count==1) package=new Asset {
+                    Name="Sight.exe", State="uploaded", DistTag=info.Tag,
+                    Size=long.Parse(record[0].Groups[1].Value,CultureInfo.InvariantCulture),
+                    Digest="sha256:"+record[0].Groups[2].Value
+                };
             }
             if(package==null || !package.Valid(MaxPackage))
                 return new UpdateResult(UpdateState.MissingPackage,remote,info.Tag);
@@ -131,13 +147,14 @@ namespace Sight {
         // release may redirect to a signed asset URL, which needs no token.
         static async Task<byte[]> Get(HttpClient http,string suffix,string token,Asset asset,
             IProgress<int> progress,CancellationToken cancel) {
-            Uri uri=new Uri(Api+suffix);
+            bool tagged=asset!=null && asset.DistTag!=null;
+            Uri uri=tagged?new Uri(Repo+"/contents/dist/Sight.exe?ref="+Uri.EscapeDataString(asset.DistTag)):new Uri(Api+suffix);
             for(int hop=0;hop<=3;hop++) {
                 cancel.ThrowIfCancellationRequested();
                 using(var request=new HttpRequestMessage(HttpMethod.Get,uri)) {
                     request.Headers.UserAgent.ParseAdd("Sight/"+Display(Installed));
                     request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(asset==null?
-                        "application/vnd.github+json":"application/octet-stream"));
+                        "application/vnd.github+json":tagged?"application/vnd.github.raw+json":"application/octet-stream"));
                     if(hop==0 && !String.IsNullOrWhiteSpace(token))
                         request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token.Trim());
                     using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel).ConfigureAwait(false)) {
@@ -148,6 +165,7 @@ namespace Sight {
                             continue;
                         }
                         if(code==404 && suffix=="/latest") return null;
+                        if(code==404 && asset!=null) throw new UpdateError(UpdateState.MissingPackage);
                         if(code!=200) throw new UpdateError(Failure(response));
                         if(response.Content==null) throw new UpdateError(UpdateState.Invalid);
                         long limit=asset==null?MaxMetadata:asset.Size;
