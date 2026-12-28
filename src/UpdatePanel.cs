@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
 using System.Drawing;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,58 +16,151 @@ namespace Sight {
         UpdateResult update;
         string updateTitle, updateDetail, updateHint;
         bool Spinner {get{return updateRequest!=null && Motion && WindowState!=FormWindowState.Minimized;}}
-        int VisibleItems {get{return update==null?CheckId+1:Count;}}
+        int VisibleItems {get{return update==null?AccessId+1:Count;}}
+        int downloadPercent=-1;
+        bool installCommitted, userCancelled;
+        bool keyVisible=GitHubAccess.Saved;
+        Func<UpdateResult,IProgress<int>,CancellationToken,Task<Installer>> prepareUpdate=DownloadAndStage;
+
+        static async Task<Installer> DownloadAndStage(UpdateResult plan,IProgress<int> progress,CancellationToken cancel) {
+            using(var client=Updates.Client()){
+                byte[] bytes=await Updates.Download(client,plan.RequiresToken?GitHubAccess.Token:null,plan,progress,cancel).ConfigureAwait(false);
+                cancel.ThrowIfCancellationRequested();
+                return Installer.Prepare(bytes,plan.Remote,cancel);
+            }
+        }
+        internal void AfterUpdate(bool restored) {
+            ShowUpdate(new UpdateResult(restored?UpdateState.Restored:UpdateState.Installed));
+        }
+        void ManageAccess() {
+            if(updateRequest!=null) return;
+            CloseUpdatePanel();
+            pickerOpen=true;
+            RefreshDesktop();
+            try {
+                using(var dialog=new AccessDialog(scale)) {
+                    DialogResult choice=dialog.ShowDialog(this);
+                    keyVisible=GitHubAccess.Saved;
+                    names[AccessId]=keyVisible?"GitHub access":"Release history";
+                    if(choice==DialogResult.OK) BeginUpdateCheck();
+                }
+            } finally {pickerOpen=false;RefreshDesktop();}
+        }
+        void CancelUpdate() {
+            if(updateRequest==null || installCommitted) return;
+            userCancelled=true;
+            updateRequest.Cancel();
+            CloseUpdatePanel();
+        }
 
         async void BeginUpdateCheck() {
-            if(updateRequest!=null || closing) return;
+            if(updateRequest!=null || closing || installCommitted) return;
             CloseUpdatePanel();
+            userCancelled=false;
             var request=updateRequest=new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var token=request.Token;
-            Animate();
+            Installer pending=null;
             UpdateResult response;
+            Animate();
             try {
                 response=await Task.Run(()=>checkForUpdates(token),token);
+                token.ThrowIfCancellationRequested();
+                if(response.State==UpdateState.Newer) {
+                    request.CancelAfter(TimeSpan.FromMinutes(2));
+                    downloadPercent=0;
+                    ShowUpdate(response);
+                    var progress=new Progress<int>(value=>{
+                        if(updateRequest!=request || closing) return;
+                        downloadPercent=value;
+                        Invalidate();
+                    });
+                    pending=await Task.Run(()=>prepareUpdate(response,progress,token),token);
+                    token.ThrowIfCancellationRequested();
+                    if(closing || IsDisposed) return;
+                    EndInput(true);
+                    if(Native.Windows && !settings.Save()) throw new IOException();
+                    pending.Commit();
+                    installCommitted=true;
+                    return;
+                }
             } catch(OperationCanceledException) {
                 response=new UpdateResult(UpdateState.Timeout);
-            } catch(Exception) {
-                // A failed helper or API call must not close the editor or leak
-                // credential details through exception text.
+            } catch(UpdateError e) {
+                response=new UpdateResult(e.Kind);
+            } catch(HttpRequestException) {
                 response=new UpdateResult(UpdateState.Offline);
+            } catch(Exception) {
+                // Errors can include private URLs. Keep them out of the UI.
+                response=new UpdateResult(token.IsCancellationRequested?UpdateState.Timeout:
+                    downloadPercent>=0?UpdateState.InstallFailed:UpdateState.Offline);
             } finally {
+                if(!installCommitted && pending!=null) pending.Cancel();
                 request.Dispose();
                 updateRequest=null;
+                downloadPercent=-1;
+                if(installCommitted) Close();
+                else if(!closing) Animate();
             }
-            if(!closing && !IsDisposed) ShowUpdate(response);
+            if(!closing && !IsDisposed && !userCancelled) ShowUpdate(response);
         }
         void CloseUpdatePanel() {
             if(update==null) return;
             update=null;
-            if(focused>CheckId) focused=CheckId;
-            if(hovered>CheckId) HoverItem(-1);
+            if(focused>AccessId) focused=CheckId;
+            if(hovered>AccessId) HoverItem(-1);
             AccessibilityNotifyClients(AccessibleEvents.Reorder,-1);
             Invalidate();
         }
         void ShowUpdate(UpdateResult response) {
             update=response;
             string installed=Updates.Display(Updates.Installed);
-            names[ViewUpdate]=response.Tag==null?"Open repository":"View release";
+            names[ViewUpdate]=response.Tag==null?"Releases":"View release";
             names[UpdateAction]="Try again";
             switch(response.State) {
+                case UpdateState.Installed:
                 case UpdateState.Current:
-                case UpdateState.Newer:
-                    string remote=Updates.Display(response.Remote);
-                    bool newer=response.State==UpdateState.Newer;
-                    updateTitle=newer?"Update available":"Sight is up to date";
-                    updateDetail="Installed  "+installed+"     /     "+(response.Tag==null?"Main branch  ":"Latest release  ")+remote;
-                    updateHint=newer?(response.Tag==null?"Open GitHub to build the new version.":"Review the new version on GitHub."):
-                        "Checked JalterPlays/Sight on GitHub.";
+                    updateTitle=response.State==UpdateState.Current?"Sight is up to date":"Update installed";
+                    updateDetail="You’re running Sight "+installed+".";
+                    updateHint="No newer stable release on JalterPlays/Sight.";
                     names[UpdateAction]="Done";
                     break;
+                case UpdateState.Newer:
+                    updateTitle="Updating to "+Updates.Display(response.Remote);
+                    updateDetail="Sight will restart after verification.";
+                    updateHint="Your preferences will be saved.";
+                    names[UpdateAction]="Cancel";
+                    break;
                 case UpdateState.Access:
-                    updateTitle="GitHub access needed";
-                    updateDetail="Run gh auth login in a terminal with an account";
-                    updateHint="that can read JalterPlays/Sight, then check again.";
-                    names[UpdateAction]="GitHub CLI";
+                    updateTitle="Private GitHub access";
+                    updateDetail="Connect with a read-only token for this repo.";
+                    updateHint="You can forget the token later via the key icon.";
+                    names[UpdateAction]="Connect";
+                    break;
+                case UpdateState.NoRelease:
+                    updateTitle="No stable release yet";
+                    updateDetail="There’s no published update to install.";
+                    updateHint="Your current version is unchanged.";
+                    names[UpdateAction]="Done";
+                    break;
+                case UpdateState.MissingPackage:
+                    updateTitle="Release incomplete";
+                    updateDetail="No verifiable Sight.exe is attached to the release.";
+                    updateHint="Your installed copy is unchanged.";
+                    break;
+                case UpdateState.Integrity:
+                    updateTitle="Verification failed";
+                    updateDetail="Sight rejected the downloaded file.";
+                    updateHint="Your installed copy is unchanged.";
+                    break;
+                case UpdateState.InstallFailed:
+                    updateTitle="Couldn’t install update";
+                    updateDetail="Use a writable folder and close other copies.";
+                    updateHint="Check your permissions and try again.";
+                    break;
+                case UpdateState.Restored:
+                    updateTitle="Previous version restored";
+                    updateDetail="The new version didn’t start correctly.";
+                    updateHint="You’re still running Sight "+installed+".";
                     break;
                 case UpdateState.RateLimit:
                     updateTitle="GitHub rate limit reached";
@@ -79,7 +174,7 @@ namespace Sight {
                     break;
                 case UpdateState.Timeout:
                     updateTitle="Update check timed out";
-                    updateDetail="GitHub didn't respond within 15 seconds.";
+                    updateDetail="The check or download took too long.";
                     updateHint="Check your connection and try again.";
                     break;
                 default:
@@ -96,11 +191,18 @@ namespace Sight {
         }
         void HandleUpdate(int id) {
             if(id==CheckId) {BeginUpdateCheck();return;}
+            if(id==AccessId) {
+                if(keyVisible) ManageAccess();
+                else OpenPage(Updates.Project+"/releases");
+                return;
+            }
             if(update==null) return;
             if(id==DismissUpdate) {CloseUpdatePanel();return;}
             if(id==ViewUpdate) {OpenPage(update.Page);return;}
-            if(update.State==UpdateState.Access) OpenPage(Updates.CliPage);
-            else if(update.Remote!=null) CloseUpdatePanel();
+            if(update.State==UpdateState.Newer) CancelUpdate();
+            else if(update.State==UpdateState.Access) ManageAccess();
+            else if(update.State==UpdateState.Installed || update.State==UpdateState.Current ||
+                    update.State==UpdateState.NoRelease) CloseUpdatePanel();
             else BeginUpdateCheck();
         }
         void OpenPage(string url) {
@@ -117,8 +219,8 @@ namespace Sight {
             float h=Highlight(CheckId);
             bool busy=updateRequest!=null;
             Color icon=busy?Art.Accent:Art.Mix(Art.Text,Art.Accent,h);
-            a.Box(496,16,174,36,9,Art.Mix(Art.Panel,Art.Hover,h));
-            a.Frame(496,16,174,36,9,Art.Mix(Art.Border,Art.Dim,.7f*h));
+            a.Box(496,16,128,36,9,Art.Mix(Art.Panel,Art.Hover,h));
+            a.Frame(496,16,128,36,9,Art.Mix(Art.Border,Art.Dim,.7f*h));
             var state=a.G.Save();
             a.G.TranslateTransform(517,34);
             if(Spinner) a.G.RotateTransform((float)(time*.42%360));
@@ -131,7 +233,27 @@ namespace Sight {
                 a.Line(5,-3,0,-3,icon,1.6f);
             }
             a.G.Restore(state);
-            a.Label(busy?"Checking…":"Check for updates",535,33,13,busy?Art.Accent:Art.White);
+            string caption=!busy?"Update Sight":downloadPercent<0?"Checking…":downloadPercent==100?"Verifying…":downloadPercent+"%";
+            a.Label(caption,531,33,13,busy?Art.Accent:Art.White);
+            if(downloadPercent>=0) a.Box(505,49,110*downloadPercent/100f,2,1,Art.Accent);
+            float access=Highlight(AccessId);
+            Color key=busy?Art.Dim:Art.Mix(Art.Text,Art.Accent,access);
+            a.Box(634,16,36,36,9,Art.Mix(Art.Panel,Art.Hover,access));
+            a.Frame(634,16,36,36,9,Art.Mix(Art.Border,Art.Dim,access*.7f));
+            if(!keyVisible) {
+                a.Line(650,36,659,27,key,1.6f);
+                a.Line(652,27,659,27,key,1.6f);
+                a.Line(659,27,659,34,key,1.6f);
+                a.Line(648,29,645,29,key);
+                a.Line(645,29,645,41,key);
+                a.Line(645,41,657,41,key);
+                a.Line(657,41,657,38,key);
+                return;
+            }
+            a.Circle(656,30,4.5f,key,1.65f);
+            a.Line(653,33,645,41,key,1.8f);
+            a.Line(645,41,648,41,key,1.8f);
+            a.Line(649,37,651,39,key,1.8f);
         }
         void DrawUpdatePanel() {
             if(update==null) return;
@@ -141,7 +263,7 @@ namespace Sight {
             for(int i=1;i<=9;i++) a.Box(b.X-i,b.Y+4-i,b.Width+2*i,b.Height+2*i,13+i,Art.Alpha(Color.Black,.045f));
             a.Box(b.X,b.Y,b.Width,b.Height,13,Art.Rgb(0x22242d));
             a.Frame(b.X,b.Y,b.Width,b.Height,13,Art.Rgb(0x444856));
-            bool current=update.State==UpdateState.Current;
+            bool current=update.State==UpdateState.Current || update.State==UpdateState.Installed;
             Color accent=current?Art.Green:Art.Accent;
             a.Disc(318,105,14,Art.Alpha(accent,.13f));
             if(current) {
@@ -160,7 +282,7 @@ namespace Sight {
             a.Label(updateHint,305,160,13,Art.Secondary);
             foreach(int id in new[]{ViewUpdate,UpdateAction}){
                 var rect=regions[id];
-                bool primary=id==ViewUpdate?update.State==UpdateState.Newer:update.State!=UpdateState.Newer;
+                bool primary=id==UpdateAction;
                 var color=primary?Art.Mix(Art.Accent,Art.White,.25f*Highlight(id)):
                     Art.Mix(Art.Track,Art.Dim,.4f*Highlight(id));
                 a.Box(rect.X,rect.Y,rect.Width,rect.Height,8,color);

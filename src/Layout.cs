@@ -8,7 +8,7 @@ namespace Sight {
         const int W=944, H=640;
         const int OverlayBtn=0, MinBtn=1, CloseBtn=2, Minus=3, Plus=4, SceneId=5, ResetId=8,
             ShapeId=9, ShadeId=14, MoreColor=21, Hex=22, Slider=23, OutlineId=28, AnimateId=29, CheckId=30,
-            DismissUpdate=31, ViewUpdate=32, UpdateAction=33, Count=34;
+            AccessId=31, DismissUpdate=32, ViewUpdate=33, UpdateAction=34, Count=35;
         static readonly string[] sceneNames={"Sunset","Night","Grid"};
         static readonly string[] styleNames={"Cross","Dot","Ring","T shape","Diagonal"};
         static readonly string[] colors={"Spring green","Sky blue","Violet","Pink","Coral","Gold","White"};
@@ -32,14 +32,15 @@ namespace Sight {
             for(int i=0;i<5;i++) Add(Slider+i,492,258+i*44,428,42,Settings.Names[i]);
             Add(OutlineId,493,510,180,44,"Black outline");
             Add(AnimateId,724,510,196,44,"Animations");
-            Add(CheckId,496,16,174,36,"Check for updates");
+            Add(CheckId,496,16,128,36,"Update Sight");
+            Add(AccessId,634,16,36,36,keyVisible?"GitHub access":"Release history");
             Add(DismissUpdate,625,87,32,32,"Dismiss update information");
             Add(ViewUpdate,305,184,170,36,"Open repository");
             Add(UpdateAction,485,184,165,36,"Done");
         }
         bool Available(int id) {
             if(id<0 || id>=VisibleItems) return false;
-            if(id==CheckId) return updateRequest==null;
+            if(id==CheckId || id==AccessId) return updateRequest==null;
             if(id==OverlayBtn) return Native.Windows;
             if(id==AnimateId) return allowMotion;
             if(id==Minus) return settings.Zoom>0;
@@ -49,7 +50,7 @@ namespace Sight {
         }
         string ItemLabel(int id) {
             if(id>=Slider && id<Slider+5) return settings.Label(id-Slider);
-            if(id==CheckId && updateRequest!=null) return "Checking for updates";
+            if(id==CheckId && updateRequest!=null) return downloadPercent<0?"Checking for updates":"Downloading update "+downloadPercent+"%";
             return names[id];
         }
         bool Selected(int id) {

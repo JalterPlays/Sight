@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -11,39 +11,54 @@ using System.Threading;
 using System.Threading.Tasks;
 
 namespace Sight {
-    internal enum UpdateState { Current, Newer, Access, RateLimit, Offline, Timeout, Invalid }
+    internal enum UpdateState {
+        Current, Newer, Access, RateLimit, Offline, Timeout, Invalid, NoRelease,
+        MissingPackage, Integrity, InstallFailed, Installed, Restored
+    }
 
     internal sealed class UpdateResult {
         internal readonly UpdateState State;
         internal readonly Version Remote;
         internal readonly string Tag;
-        internal UpdateResult(UpdateState state,Version remote=null,string tag=null) {
-            State=state;Remote=remote;Tag=tag;
+        internal readonly Updates.Asset Package, Checksum;
+        internal bool RequiresToken;
+        internal UpdateResult(UpdateState state,Version remote=null,string tag=null,
+                              Updates.Asset package=null,Updates.Asset checksum=null) {
+            State=state;Remote=remote;Tag=tag;Package=package;Checksum=checksum;
         }
-        // The browser only navigates to the configured project. Never trust
-        // URLs from release notes, assets, API errors or downloaded source.
         internal string Page {
-            get {return Updates.Project+(Tag==null?"/tree/main":"/releases/tag/"+Uri.EscapeDataString(Tag));}
+            get {return Updates.Project+(Tag==null?"/releases":"/releases/tag/"+Uri.EscapeDataString(Tag));}
         }
+    }
+
+    internal sealed class UpdateError : Exception {
+        internal readonly UpdateState Kind;
+        internal UpdateError(UpdateState kind) { Kind=kind; }
     }
 
     internal static class Updates {
         internal const string Project="https://github.com/JalterPlays/Sight";
-        internal const string CliPage="https://cli.github.com/";
         internal static readonly Version Installed=typeof(Updates).Assembly.GetName().Version;
-        const string Api="repos/JalterPlays/Sight/";
-        const string Release=Api+"releases/latest";
-        const string Source=Api+"contents/src/Assembly.cs?ref=main";
-        const string VersionLine=@"(?m)^\s*\[assembly:\s*AssemblyVersion\(""([0-9.]+)""\)\]\s*$";
-        const int MaxBytes=1024*1024;
-
+        const string Api="https://api.github.com/repos/JalterPlays/Sight/releases";
+        const int MaxMetadata=1024*1024, MaxPackage=32*1024*1024;
+        [DataContract]
+        internal sealed class Asset {
+            [DataMember(Name="id")] public long Id {get;set;}
+            [DataMember(Name="name")] public string Name {get;set;}
+            [DataMember(Name="size")] public long Size {get;set;}
+            [DataMember(Name="digest")] public string Digest {get;set;}
+            [DataMember(Name="state")] public string State {get;set;}
+            internal bool Valid(int limit) {
+                return Id>0 && State=="uploaded" && Size>0 && Size<=limit;
+            }
+        }
         [DataContract]
         sealed class ReleaseInfo {
             [DataMember(Name="tag_name",IsRequired=true)] public string Tag {get;set;}
             [DataMember(Name="draft",IsRequired=true)] public bool Draft {get;set;}
             [DataMember(Name="prerelease",IsRequired=true)] public bool Prerelease {get;set;}
+            [DataMember(Name="assets")] public Asset[] Assets {get;set;}
         }
-
         internal static string Display(Version version) {
             return version.ToString(version.Revision>0?4:3);
         }
@@ -55,130 +70,153 @@ namespace Sight {
             if(v.Major>65534 || v.Minor>65534 || v.Build>65534 || v.Revision>65534) return null;
             return new Version(v.Major,v.Minor,Math.Max(0,v.Build),Math.Max(0,v.Revision));
         }
-        internal struct Reply {
-            internal readonly int Status;
-            internal readonly string Body;
-            internal Reply(int status,string body=""){Status=status;Body=body;}
-        }
-        internal static async Task<UpdateResult> CompareAsync(Func<string,Task<Reply>> fetch,Version local) {
-            Reply response=await fetch(Release).ConfigureAwait(false);
-            // A private repository also returns 404 when access is missing.
-            // Require an actual version on main before reporting success.
-            bool source=response.Status==404;
-            if(source) response=await fetch(Source).ConfigureAwait(false);
-            switch(response.Status) {
-                case 401: case 403: case 404: return new UpdateResult(UpdateState.Access);
-                case 429: return new UpdateResult(UpdateState.RateLimit);
-                case 200: break;
-                default: return new UpdateResult(UpdateState.Offline);
-            }
-            string text=null,tag=null;
-            if(String.IsNullOrWhiteSpace(response.Body) || response.Body.Length>MaxBytes)
-                return new UpdateResult(UpdateState.Invalid);
-            if(source) {
-                MatchCollection versions=Regex.Matches(response.Body.TrimStart('\uFEFF'),VersionLine);
-                if(versions.Count==1) text=versions[0].Groups[1].Value;
-            } else {
-                try {
-                    var serializer=new DataContractJsonSerializer(typeof(ReleaseInfo));
-                    using(var stream=new MemoryStream(Encoding.UTF8.GetBytes(response.Body))) {
-                        var info=(ReleaseInfo)serializer.ReadObject(stream);
-                        if(info!=null && !info.Draft && !info.Prerelease) text=tag=info.Tag;
-                    }
-                } catch(SerializationException) {} catch(System.Xml.XmlException) {}
-            }
-            var remote=ParseVersion(text);
-            if(remote==null) return new UpdateResult(UpdateState.Invalid);
-            return new UpdateResult(remote>local?UpdateState.Newer:UpdateState.Current,remote,tag);
-        }
-
-        static string FindCli() {
-            if(!Native.Windows) return File.Exists("/usr/bin/gh")?"/usr/bin/gh":null;
-            // Avoid resolving an arbitrary gh.exe from the working directory.
-            string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            foreach(string directory in new[]{
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                Path.Combine(local,"Programs")}) {
-                if(String.IsNullOrEmpty(directory) || !Path.IsPathRooted(directory)) continue;
-                var path=Path.Combine(directory,"GitHub CLI","gh.exe");
-                if(File.Exists(path)) return path;
-            }
-            return null;
-        }
-        static string Media(string path) {
-            return path==Source?"application/vnd.github.raw+json":"application/vnd.github+json";
-        }
-        internal static Reply ReadCliResponse(string output,int exitCode) {
-            // gh api --include places the HTTP status and headers before the body.
-            string raw=output.Replace("\r\n","\n");
-            int split=raw.IndexOf("\n\n",StringComparison.Ordinal);
-            var status=Regex.Match(raw,@"\AHTTP/[0-9.]+ ([0-9]{3})\b");
-            if(split<0 || !status.Success) return new Reply(exitCode==4?401:0);
-            int code=int.Parse(status.Groups[1].Value);
-            if(exitCode!=0 && code==200) return new Reply(0);
-            if(code==403 && Regex.IsMatch(raw.Substring(0,split),@"(?im)^x-ratelimit-remaining: *0$")) code=429;
-            return new Reply(code,raw.Substring(split+2));
-        }
-        static Reply ViaCli(string exe,string path,CancellationToken cancel) {
-            cancel.ThrowIfCancellationRequested();
-            var start=new ProcessStartInfo(exe,"api --hostname github.com --include -H Accept:"+Media(path)+" "+path) {
-                UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,
-                RedirectStandardError=true,RedirectStandardInput=true,StandardOutputEncoding=Encoding.UTF8
-            };
-            start.EnvironmentVariables["GH_PROMPT_DISABLED"]="1";
-            start.EnvironmentVariables["GH_NO_UPDATE_NOTIFIER"]="1";
-            start.EnvironmentVariables["NO_COLOR"]="1";
-            using(var proc=Process.Start(start)) {
-                proc.StandardInput.Close();
-                proc.BeginErrorReadLine();
-                using(cancel.Register(()=>{
-                    try {if(!proc.HasExited) proc.Kill();}
-                    catch(InvalidOperationException){} catch(System.ComponentModel.Win32Exception){}
-                })) {
-                    string output=proc.StandardOutput.ReadToEnd();
-                    proc.WaitForExit();
-                    cancel.ThrowIfCancellationRequested();
-                    return ReadCliResponse(output,proc.ExitCode);
-                }
-            }
-        }
-        static async Task<Reply> ViaHttp(HttpClient http,string path,CancellationToken cancel) {
-            using(var request=new HttpRequestMessage(HttpMethod.Get,"https://api.github.com/"+path)) {
-                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(Media(path)));
-                using(var reply=await http.SendAsync(request,cancel).ConfigureAwait(false)) {
-                    int code=(int)reply.StatusCode;
-                    System.Collections.Generic.IEnumerable<string> remaining;
-                    if(code==403 && reply.Headers.TryGetValues("X-RateLimit-Remaining",out remaining)
-                        && System.Linq.Enumerable.Contains(remaining,"0")) code=429;
-                    return new Reply(code,code==200?await reply.Content.ReadAsStringAsync().ConfigureAwait(false):"");
-                }
-            }
-        }
-
-        // Called on a worker thread. GitHub CLI keeps control of its own sign-in.
-        // Only an explicitly configured Sight token is sent by the HTTP client.
-        internal static async Task<UpdateResult> CheckAsync(CancellationToken cancel) {
+        internal static UpdateResult ParseRelease(byte[] json, Version local) {
+            var invalid=new UpdateResult(UpdateState.Invalid);
+            if(json==null || json.Length==0 || json.Length>MaxMetadata) return invalid;
+            ReleaseInfo info;
             try {
+                using(var stream=new MemoryStream(json))
+                    info=(ReleaseInfo)new DataContractJsonSerializer(typeof(ReleaseInfo)).ReadObject(stream);
+            } catch(SerializationException) {return invalid;} catch(System.Xml.XmlException) {return invalid;}
+            if(info==null || info.Draft || info.Prerelease) return invalid;
+            Version remote=ParseVersion(info.Tag);
+            if(remote==null) return invalid;
+            if(remote<=local) return new UpdateResult(UpdateState.Current,remote,info.Tag);
+            Asset package=null,checksum=null;
+            foreach(var item in info.Assets??new Asset[0]){
+                if(item==null) continue;
+                if(item.Name=="Sight.exe") {
+                    if(package!=null) return invalid;
+                    package=item;
+                }
+                if(item.Name=="SHA256.txt"){
+                    if(checksum!=null) return invalid;
+                    checksum=item;
+                }
+            }
+            if(package==null || !package.Valid(MaxPackage))
+                return new UpdateResult(UpdateState.MissingPackage,remote,info.Tag);
+            if(String.IsNullOrEmpty(package.Digest)){
+                if(checksum==null || !checksum.Valid(256) || checksum.Id==package.Id)
+                    return new UpdateResult(UpdateState.MissingPackage,remote,info.Tag);
+            } else if(!Regex.IsMatch(package.Digest,@"\Asha256:[a-fA-F0-9]{64}\z")) return invalid;
+            return new UpdateResult(UpdateState.Newer,remote,info.Tag,package,checksum);
+        }
+        internal static HttpClient Client() {
+            return new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
+                Timeout=Timeout.InfiniteTimeSpan
+            };
+        }
+        internal static bool AllowedRedirect(Uri url) {
+            if(url==null || !url.IsAbsoluteUri || url.Scheme!=Uri.UriSchemeHttps ||
+                !url.IsDefaultPort || url.UserInfo!="" || url.Fragment!="") return false;
+            switch(url.IdnHost.ToLowerInvariant()){
+                case "release-assets.githubusercontent.com":
+                case "objects.githubusercontent.com":
+                case "github-releases.githubusercontent.com":
+                case "github-production-release-asset-2e65be.s3.amazonaws.com":
+                    return true;
+            }
+            return false;
+        }
+        static UpdateState Failure(HttpResponseMessage response) {
+            int status=(int)response.StatusCode;
+            System.Collections.Generic.IEnumerable<string> remaining;
+            if(status==429 || status==403 && response.Headers.TryGetValues("X-RateLimit-Remaining",out remaining)
+                && System.Linq.Enumerable.Contains(remaining,"0")) return UpdateState.RateLimit;
+            if(status==401 || status==403 || status==404) return UpdateState.Access;
+            return UpdateState.Offline;
+        }
+        // Only the first request goes to the API with a credential. A private
+        // release may redirect to a signed asset URL, which needs no token.
+        static async Task<byte[]> Get(HttpClient http,string suffix,string token,Asset asset,
+            IProgress<int> progress,CancellationToken cancel) {
+            Uri uri=new Uri(Api+suffix);
+            for(int hop=0;hop<=3;hop++) {
                 cancel.ThrowIfCancellationRequested();
-                string token=Environment.GetEnvironmentVariable("SIGHT_GITHUB_TOKEN");
-                string cli=String.IsNullOrWhiteSpace(token)?FindCli():null;
-                if(cli!=null) {
-                    var result=await CompareAsync(path=>Task.FromResult(ViaCli(cli,path,cancel)),Installed).ConfigureAwait(false);
-                    if(result.State!=UpdateState.Access) return result;
+                using(var request=new HttpRequestMessage(HttpMethod.Get,uri)) {
+                    request.Headers.UserAgent.ParseAdd("Sight/"+Display(Installed));
+                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(asset==null?
+                        "application/vnd.github+json":"application/octet-stream"));
+                    if(hop==0 && !String.IsNullOrWhiteSpace(token))
+                        request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token.Trim());
+                    using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancel).ConfigureAwait(false)) {
+                        int code=(int)response.StatusCode;
+                        if(asset!=null && (code==302 || code==307 || code==303 || code==301 || code==308)) {
+                            uri=response.Headers.Location;
+                            if(!AllowedRedirect(uri)) throw new UpdateError(UpdateState.Integrity);
+                            continue;
+                        }
+                        if(code==404 && suffix=="/latest") return null;
+                        if(code!=200) throw new UpdateError(Failure(response));
+                        if(response.Content==null) throw new UpdateError(UpdateState.Invalid);
+                        long limit=asset==null?MaxMetadata:asset.Size;
+                        long? size=response.Content.Headers.ContentLength;
+                        if(size>limit || (size.HasValue && asset!=null && size.Value!=limit))
+                            throw new UpdateError(UpdateState.Integrity);
+                        using(cancel.Register(response.Dispose))
+                        using(var input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        using(var output=new MemoryStream()){
+                            byte[] buffer=new byte[65536];
+                            int n,last=-1;
+                            while((n=await input.ReadAsync(buffer,0,buffer.Length,cancel).ConfigureAwait(false))>0) {
+                                if(output.Length+n>limit) throw new UpdateError(UpdateState.Integrity);
+                                output.Write(buffer,0,n);
+                                int percent=(int)(output.Length*100/limit);
+                                if(progress!=null && percent!=last) {last=percent;progress.Report(percent);}
+                            }
+                            cancel.ThrowIfCancellationRequested();
+                            if(asset!=null && output.Length!=limit) throw new UpdateError(UpdateState.Integrity);
+                            return output.ToArray();
+                        }
+                    }
                 }
-                using(var http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})) {
-                    http.MaxResponseContentBufferSize=MaxBytes;
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("Sight/"+Display(Installed));
-                    if(!String.IsNullOrWhiteSpace(token))
-                        http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",token.Trim());
-                    return await CompareAsync(path=>ViaHttp(http,path,cancel),Installed).ConfigureAwait(false);
-                }
-            } catch(OperationCanceledException) {return new UpdateResult(UpdateState.Timeout);}
-            catch(FormatException) {return new UpdateResult(UpdateState.Access);}
-            catch(HttpRequestException) {} catch(IOException) {} catch(System.ComponentModel.Win32Exception) {}
-            catch(UnauthorizedAccessException) {} catch(System.Security.SecurityException) {}
-            return new UpdateResult(cancel.IsCancellationRequested?UpdateState.Timeout:UpdateState.Offline);
+            }
+            throw new UpdateError(UpdateState.Integrity);
+        }
+        internal static async Task<UpdateResult> Check(HttpClient http,string token,Version local,CancellationToken cancel) {
+            try {
+                byte[] json=await Get(http,"/latest",token,null,null,cancel).ConfigureAwait(false);
+                if(json!=null) return ParseRelease(json,local);
+                // GitHub sends 404 for both a missing release and a private
+                // repository. Confirm the caller can read releases separately.
+                await Get(http,"?per_page=1",token,null,null,cancel).ConfigureAwait(false);
+                return new UpdateResult(UpdateState.NoRelease);
+            } catch(UpdateError e) {return new UpdateResult(e.Kind);}
+        }
+        internal static async Task<UpdateResult> Lookup(HttpClient client,Func<string> credential,Version local,CancellationToken cancel) {
+            // Public releases need no account, even if private access was set up previously.
+            var result=await Check(client,null,local,cancel).ConfigureAwait(false);
+            if(result.State!=UpdateState.Access && result.State!=UpdateState.RateLimit) return result;
+            string token=credential();
+            if(String.IsNullOrWhiteSpace(token)) return result;
+            result=await Check(client,token,local,cancel).ConfigureAwait(false);
+            result.RequiresToken=true;
+            return result;
+        }
+        internal static async Task<UpdateResult> CheckAsync(CancellationToken cancel) {
+            cancel.ThrowIfCancellationRequested();
+            using(var client=Client())
+                return await Lookup(client,()=>GitHubAccess.Token,Installed,cancel).ConfigureAwait(false);
+        }
+        static string AssetPath(Asset asset) {return "/assets/"+asset.Id.ToString(CultureInfo.InvariantCulture);}
+        internal static async Task<byte[]> Download(HttpClient http,string token,UpdateResult plan,
+            IProgress<int> progress,CancellationToken cancel) {
+            if(plan.State!=UpdateState.Newer || plan.Package==null || !plan.Package.Valid(MaxPackage))
+                throw new UpdateError(UpdateState.MissingPackage);
+            string expected;
+            if(!String.IsNullOrEmpty(plan.Package.Digest)) expected=plan.Package.Digest.Substring("sha256:".Length);
+            else {
+                if(plan.Checksum==null || !plan.Checksum.Valid(256)) throw new UpdateError(UpdateState.Integrity);
+                byte[] text=await Get(http,AssetPath(plan.Checksum),token,plan.Checksum,null,cancel).ConfigureAwait(false);
+                var match=Regex.Match(Encoding.ASCII.GetString(text),@"\A([A-Fa-f0-9]{64})[ \t]+\*?Sight\.exe(?:\r?\n)?\z");
+                if(!match.Success) throw new UpdateError(UpdateState.Integrity);
+                expected=match.Groups[1].Value;
+            }
+            byte[] bytes=await Get(http,AssetPath(plan.Package),token,plan.Package,progress,cancel).ConfigureAwait(false);
+            if(!String.Equals(Installer.Digest(bytes),expected,StringComparison.OrdinalIgnoreCase))
+                throw new UpdateError(UpdateState.Integrity);
+            return bytes;
         }
     }
 }

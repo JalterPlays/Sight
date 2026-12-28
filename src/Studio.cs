@@ -210,7 +210,7 @@ namespace Sight {
                 for(int i=DismissUpdate;i<Count;i++) if(regions[i].Contains(x,y)) return i;
                 return -1;
             }
-            for(int i=0;i<=CheckId;i++) if(regions[i].Contains(x,y)) return i;
+            for(int i=0;i<=AccessId;i++) if(regions[i].Contains(x,y)) return i;
             return -1;
         }
         void HoverItem(int item) {
@@ -225,7 +225,8 @@ namespace Sight {
                 if(item==AnimateId && !allowMotion) note="Animations are disabled in Windows settings.";
                 else if(item==OverlayBtn && enabled && !secure) note="Retry Windows capture exclusion";
                 else if(slider) note=Available(item)?"Drag the track, click the value to type, or use the arrow keys.":"This shape does not use "+ItemLabel(item).ToLowerInvariant()+".";
-                else if(item==CheckId) note="Check JalterPlays/Sight on GitHub";
+                else if(item==CheckId) note="Install the latest release and restart Sight if an update is available.";
+                else if(item==AccessId) note=keyVisible?"Manage private GitHub access":"View releases on GitHub";
                 else if(item==Hex) note="Type a six-digit hex color";
                 else if(item==MoreColor) note="Choose a custom color";
                 else if(item==ResetId) note="Restore the default crosshair. Keep the preview settings.";
@@ -293,6 +294,7 @@ namespace Sight {
                 if(InputKey(k)) return true;
                 if(k!=Keys.Tab) return base.ProcessCmdKey(ref msg,keyData);
             }
+            if(k==Keys.Escape && updateRequest!=null) {CancelUpdate();return true;}
             if(k==Keys.Escape && update!=null) {CloseUpdatePanel();return true;}
             if(k==Keys.Tab) {
                 int dir=(keyData&Keys.Shift)!=0?-1:1;
@@ -352,7 +354,7 @@ namespace Sight {
             frames.Stop();
             if(hot) Native.UnregisterHotKey(Handle,1);
             if(layer!=null) layer.Hide();
-            if(Native.Windows && !settings.Save() && e.CloseReason==CloseReason.UserClosing)
+            if(Native.Windows && !installCommitted && !settings.Save() && e.CloseReason==CloseReason.UserClosing)
                 MessageBox.Show("Windows could not save these preferences.","Sight");
             base.OnFormClosed(e);
         }

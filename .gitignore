@@ -16,3 +16,6 @@ __pycache__/
 *.svg~
 .DS_Store
 Thumbs.db
+
+# Generated release checksum
+/SHA256.txt

@@ -2,36 +2,32 @@
 
 Sight is a lightweight crosshair editor for Windows. Choose a cross, dot, ring, T, or diagonal, then adjust its color, dimensions, opacity, and outline. The click-through overlay stays centered on the primary display.
 
-![Sight 2.1 with the sunset preview and crosshair controls](docs/preview.png)
+![Sight 2.2 with the sunset preview and crosshair controls](docs/preview.png)
 
 [Watch the 15-second demo](docs/demo.mp4)
 
-## Build and run
+## Download and update
 
-Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Clone the repository or download and extract the source ZIP. From the project folder, run these commands in PowerShell or Command Prompt.
+**[Download Sight.exe](https://github.com/JalterPlays/Sight/releases/latest/download/Sight.exe)** · [All releases](https://github.com/JalterPlays/Sight/releases)
 
-```bat
-.\Build.cmd
-.\Sight.exe
-```
+Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges. The executable is unsigned.
 
-The script uses the .NET Framework C# compiler included with Windows. It embeds the artwork in `Sight.exe`, so you can move that file on its own. The build is unsigned and runs without administrator privileges.
+**Upgrading from 2.1 or earlier?** Close the old copy and replace it with the new download once. Your saved preferences carry over.
 
-## Check for updates
+Starting with 2.2, click **Update Sight** in the title bar. If GitHub has a newer stable release, Sight downloads it, verifies the package, saves your settings, replaces the executable and restarts automatically. It keeps the original filename and folder. No GitHub account, CLI or token is needed for public releases. The arrow beside **Update Sight** opens the release history.
 
-Click **Check for updates** in the title bar. Sight compares the installed version with the [latest stable GitHub release](https://github.com/JalterPlays/Sight/releases). Until the first stable release is published, Sight checks the assembly version on `main`. If a newer version is available, select **View release** or **Open repository** to review it in your browser.
+- Updates run only when you click the button. Use **Cancel** or **Esc** during a download to stop it.
+- Sight accepts a single uploaded `Sight.exe` from the latest stable release of `JalterPlays/Sight`. It checks the file size, SHA-256 digest, assembly name and version. It ignores drafts, prereleases and unbuilt changes on `main`.
+- A temporary copy of the current app waits for Sight to exit and replaces the original file with a backup. If the new version fails to launch or exits before the editor opens, the helper attempts to restore and reopen the previous version. If startup stalls, the backup stays in the adjacent `Sight-update-…` folder as `previous.bin`.
+- If the folder is read-only, move the executable to a writable folder. If verification fails, keep the installed copy and check the [release page](https://github.com/JalterPlays/Sight/releases).
 
-**Private repository access** requires a GitHub account that can read `JalterPlays/Sight`. Install [GitHub CLI](https://cli.github.com/) using the standard Windows installer and run this once in a terminal.
+The update source is GitHub over HTTPS. The digest checks that the file matches the release metadata. The binary has no separate publisher signature.
 
-```bat
-gh auth login --hostname github.com
-```
+### Optional private access
 
-Choose the browser sign-in option, then click **Check for updates** again. Signing in to the GitHub website alone does not authenticate the app. The editor and crosshair work offline without GitHub CLI.
+If the repository becomes private, choose **Connect** when prompted. Create a fine-grained GitHub token restricted to this repository with read-only **Contents** access. Enter it only in the masked local dialog. **Remember for my Windows account** saves an encrypted copy using Windows DPAPI. Leave the box unchecked for this session only. Use the key icon to change or forget the token.
 
-- Sight checks only when you ask. A check reads release metadata and, if needed, the version in `src/Assembly.cs`. It never installs or runs an update.
-- As an alternative to the CLI, Sight can use a `SIGHT_GITHUB_TOKEN` environment variable supplied to its process. Limit a fine-grained token to this repository with read-only **Contents** access. Keep credentials out of the source, settings, and shared files. This variable takes precedence over GitHub CLI.
-- To update from source, close Sight, get the new files, and run `.\Build.cmd` again. Your saved crosshair settings carry over.
+An optional `SIGHT_GITHUB_TOKEN` process environment variable can also supply access. Sight tries anonymous access first. It never forwards a token to a redirected asset host. Do not share a token in issues, chat or source files.
 
 ## Customize your crosshair
 
@@ -61,8 +57,26 @@ Sight asks Windows to [exclude the overlay from capture](https://learn.microsoft
 
 ## Development
 
-Run `.\Build.cmd test` to compile and run the checks in [tests/Checks.cs](tests/Checks.cs). The tests cover version comparisons, update errors, crosshair geometry, animation timing, and layout at several display scales. The automated checks use simulated GitHub responses. Additional interactive checks run under Mono on a Linux virtual display. Snipping Tool requires a separate Windows test.
+Clone the repository or extract a source ZIP. In the project folder, run these commands in PowerShell or Command Prompt.
 
-When preparing a version, update both version attributes in [src/Assembly.cs](src/Assembly.cs). Use a matching numeric tag such as `v2.1.0` for a stable release. Once stable releases exist, the check follows GitHub’s latest stable release and ignores newer development commits.
+```bat
+.\Build.cmd
+.\Build.cmd test
+.\Sight.exe
+```
+
+The build uses the Windows .NET Framework C# compiler and embeds the artwork. The [automated checks](tests/Checks.cs) use simulated GitHub responses, temporary files and local graphics. They cover release selection, anonymous access, redirect handling, package integrity, backup and restore, crosshair geometry, animation and layout. Additional interactive checks run on a Linux virtual display under Mono. Test Snipping Tool separately on Windows.
+
+### Publish an update
+
+1. Increase both version attributes in [src/Assembly.cs](src/Assembly.cs). Build and test the program with the commands above.
+2. Generate `SHA256.txt` from the exact executable to be published. In PowerShell, run the following command.
+
+   ```powershell
+   ((Get-FileHash -Algorithm SHA256 .\Sight.exe).Hash.ToLowerInvariant() + '  Sight.exe') | Set-Content -Encoding ascii .\SHA256.txt
+   ```
+
+3. Tag the corresponding commit with the matching version, for example `v2.2.0`. Attach `Sight.exe` and `SHA256.txt` to a GitHub release and publish it as the latest stable version. Keep the app under 32 MiB. The updater uses GitHub's asset digest when available and the release checksum file as a fallback.
+4. Keep the restart handshake in [src/Installer.cs](src/Installer.cs) compatible with older versions. Test installation from the previous release, including a path containing spaces.
 
 The [C# source](src/) uses Windows Forms and System.Drawing. The [assets](assets/) directory includes the ready-to-build PNG and ICO files. To regenerate them, run `python assets/scenes.py` with Inkscape installed and `python assets/icon.py` with Inkscape and ImageMagick's `convert` command available.

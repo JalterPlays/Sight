@@ -87,11 +87,15 @@ namespace Sight {
     }
 
     internal static class Program {
-        [STAThread] static void Main(){
+        [STAThread] static void Main(string[] args){
             if(Native.Windows) Native.SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using(var studio = new Studio(Settings.Load())) Application.Run(studio);
+            if(args.Length>0 && args[0]=="--sight-apply"){Installer.RunWorker(args);return;}
+            using(var studio = new Studio(Settings.Load())) {
+                studio.Shown+=(s,e)=>studio.BeginInvoke(new Action(()=>Installer.Acknowledge(args,studio)));
+                Application.Run(studio);
+            }
         }
     }
 }

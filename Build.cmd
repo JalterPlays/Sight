@@ -7,7 +7,7 @@ if not exist "%CSC%" (
   echo Microsoft .NET Framework 4.8 compiler unavailable.
   exit /b 1
 )
-set "options=/nologo /codepage:65001 /langversion:5 /platform:anycpu /optimize+ /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Accessibility.dll /r:System.Xml.dll /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /win32icon:assets\Sight.ico /resource:assets\Sight.ico,Sight.ico /resource:assets\sun.png,sun.png /resource:assets\night.png,night.png"
+set "options=/nologo /codepage:65001 /langversion:5 /platform:anycpu /optimize+ /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Accessibility.dll /r:System.Xml.dll /r:System.Security.dll /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /win32icon:assets\Sight.ico /resource:assets\Sight.ico,Sight.ico /resource:assets\sun.png,sun.png /resource:assets\night.png,night.png"
 if /i "%~1"=="test" goto verify
 "%CSC%" %options% /target:winexe /out:Sight.exe src\*.cs
 exit /b %errorlevel%
