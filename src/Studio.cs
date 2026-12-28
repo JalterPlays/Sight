@@ -17,7 +17,7 @@ namespace Sight {
         double time;
         bool allowMotion, enabled, hot, secure, covered, shown, closing, editing, pickerOpen;
         int focused=-1,hovered=-1,pressed=-1;
-        bool keyFocus, sliding;
+        bool keyFocus, sliding, repaintAfterTransition;
         readonly float[] previousMix=new float[3];
         readonly Tween sceneAnim=new Tween(), sceneFade=new Tween(1), zoomAnim=new Tween(),
             shapeAnim=new Tween(), pulse=new Tween(1), resetAnim=new Tween(1),
@@ -53,13 +53,17 @@ namespace Sight {
             LayoutItems();
             SetUpField();
             a=new Art(scale);
-            animations.AddRange(new[]{sceneAnim,sceneFade,zoomAnim,shapeAnim,pulse,resetAnim,enabledAnim,outlineAnim,motionAnim});
+            animations.AddRange(new[]{sceneAnim,sceneFade,zoomAnim,shapeAnim,pulse,resetAnim,enabledAnim,outlineAnim,motionAnim,updateReveal});
             for(int i=0;i<Count;i++) animations.Add(hovers[i]=new Tween());
             for(int i=0;i<5;i++) animations.Add(sliders[i]=new Tween());
             frames.Tick+=(sender,e)=>{
                 double now=clock();
-                if(!animations.Exists(t=>t.Running(now))) frames.Stop();
-                Invalidate();
+                bool transitioning=animations.Exists(t=>t.Running(now));
+                if(!Spinner && !transitioning) frames.Stop();
+                if(Spinner && !transitioning && !repaintAfterTransition) {
+                    Invalidate(new Rectangle((int)(505*scale),(int)(22*scale),(int)(25*scale),(int)(25*scale)));
+                } else Invalidate();
+                repaintAfterTransition=transitioning;
             };
             mark=Crosshair.Render(settings);
             previewMark=Crosshair.Render(settings,true);
@@ -115,7 +119,7 @@ namespace Sight {
         void Animate() {
             if(closing || !shown) return;
             if(!Motion || WindowState==FormWindowState.Minimized) Finish();
-            else if(animations.Exists(t=>t.Running(clock()))) frames.Start();
+            else if(Spinner || animations.Exists(t=>t.Running(clock()))) frames.Start();
             Invalidate();
         }
         void Pulse(Tween t,int ms) {
@@ -158,6 +162,8 @@ namespace Sight {
         }
         void ActivateItem(int id) {
             if(!Available(id)) return;
+            if(id>=CheckId) {HandleUpdate(id);return;}
+            CloseUpdatePanel();
             if(id==CloseBtn) {Close();return;}
             if(id==MinBtn) {WindowState=FormWindowState.Minimized;return;}
             if(id==OverlayBtn) {
@@ -200,7 +206,11 @@ namespace Sight {
         }
         int Hit(Point p) {
             int x=(int)Math.Floor(p.X/scale),y=(int)Math.Floor(p.Y/scale);
-            for(int i=0;i<Count;i++) if(regions[i].Contains(x,y)) return i;
+            if(update!=null && updateBounds.Contains(x,y)){
+                for(int i=DismissUpdate;i<Count;i++) if(regions[i].Contains(x,y)) return i;
+                return -1;
+            }
+            for(int i=0;i<=CheckId;i++) if(regions[i].Contains(x,y)) return i;
             return -1;
         }
         void HoverItem(int item) {
@@ -215,6 +225,7 @@ namespace Sight {
                 if(item==AnimateId && !allowMotion) note="Animations are disabled in Windows settings.";
                 else if(item==OverlayBtn && enabled && !secure) note="Retry Windows capture exclusion";
                 else if(slider) note=Available(item)?"Drag the track, click the value to type, or use the arrow keys.":"This shape does not use "+ItemLabel(item).ToLowerInvariant()+".";
+                else if(item==CheckId) note="Check JalterPlays/Sight on GitHub";
                 else if(item==Hex) note="Type a six-digit hex color";
                 else if(item==MoreColor) note="Choose a custom color";
                 else if(item==ResetId) note="Restore the default crosshair. Keep the preview settings.";
@@ -243,6 +254,7 @@ namespace Sight {
             if(e.Button!=MouseButtons.Left) return;
             EndInput(true);
             int id=Hit(e.Location);
+            if(update!=null && !updateBounds.Contains((int)(e.X/scale),(int)(e.Y/scale))) CloseUpdatePanel();
             if(!Available(id)) return;
             hint.Hide(this);
             keyFocus=false;
@@ -281,8 +293,16 @@ namespace Sight {
                 if(InputKey(k)) return true;
                 if(k!=Keys.Tab) return base.ProcessCmdKey(ref msg,keyData);
             }
+            if(k==Keys.Escape && update!=null) {CloseUpdatePanel();return true;}
             if(k==Keys.Tab) {
                 int dir=(keyData&Keys.Shift)!=0?-1:1;
+                if(update!=null) {
+                    if(focused<DismissUpdate) focused=dir>0?DismissUpdate:UpdateAction;
+                    else focused=DismissUpdate+(focused-DismissUpdate+3+dir)%3;
+                    keyFocus=true; Invalidate();
+                    AccessibilityNotifyClients(AccessibleEvents.Focus,focused);
+                    return true;
+                }
                 if(focused<0 && dir<0) focused=0;
                 do focused=(focused+Count+dir)%Count; while(!Available(focused));
                 keyFocus=true; Invalidate();
@@ -328,6 +348,7 @@ namespace Sight {
         }
         protected override void OnFormClosed(FormClosedEventArgs e) {
             closing=true;
+            if(updateRequest!=null) updateRequest.Cancel();
             frames.Stop();
             if(hot) Native.UnregisterHotKey(Handle,1);
             if(layer!=null) layer.Hide();
@@ -338,6 +359,7 @@ namespace Sight {
         protected override void Dispose(bool disposing) {
             if(disposing && !closing) closing=true;
             if(disposing && a!=null) {
+                if(updateRequest!=null) updateRequest.Cancel();
                 frames.Dispose();hint.Dispose();
                 if(layer!=null) layer.Dispose();
                 mark.Dispose();previewMark.Dispose();field.Font.Dispose();a.Dispose();a=null;

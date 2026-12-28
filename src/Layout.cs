@@ -7,7 +7,8 @@ namespace Sight {
     internal sealed partial class Studio : Form {
         const int W=944, H=640;
         const int OverlayBtn=0, MinBtn=1, CloseBtn=2, Minus=3, Plus=4, SceneId=5, ResetId=8,
-            ShapeId=9, ShadeId=14, MoreColor=21, Hex=22, Slider=23, OutlineId=28, AnimateId=29, Count=30;
+            ShapeId=9, ShadeId=14, MoreColor=21, Hex=22, Slider=23, OutlineId=28, AnimateId=29, CheckId=30,
+            DismissUpdate=31, ViewUpdate=32, UpdateAction=33, Count=34;
         static readonly string[] sceneNames={"Sunset","Night","Grid"};
         static readonly string[] styleNames={"Cross","Dot","Ring","T shape","Diagonal"};
         static readonly string[] colors={"Spring green","Sky blue","Violet","Pink","Coral","Gold","White"};
@@ -31,9 +32,14 @@ namespace Sight {
             for(int i=0;i<5;i++) Add(Slider+i,492,258+i*44,428,42,Settings.Names[i]);
             Add(OutlineId,493,510,180,44,"Black outline");
             Add(AnimateId,724,510,196,44,"Animations");
+            Add(CheckId,496,16,174,36,"Check for updates");
+            Add(DismissUpdate,625,87,32,32,"Dismiss update information");
+            Add(ViewUpdate,305,184,170,36,"Open repository");
+            Add(UpdateAction,485,184,165,36,"Done");
         }
         bool Available(int id) {
-            if(id<0 || id>=Count) return false;
+            if(id<0 || id>=VisibleItems) return false;
+            if(id==CheckId) return updateRequest==null;
             if(id==OverlayBtn) return Native.Windows;
             if(id==AnimateId) return allowMotion;
             if(id==Minus) return settings.Zoom>0;
@@ -43,6 +49,7 @@ namespace Sight {
         }
         string ItemLabel(int id) {
             if(id>=Slider && id<Slider+5) return settings.Label(id-Slider);
+            if(id==CheckId && updateRequest!=null) return "Checking for updates";
             return names[id];
         }
         bool Selected(int id) {
@@ -67,6 +74,7 @@ namespace Sight {
             a.Label("Sight",72,32,25,Art.White,true);
             a.Line(158,24,158,44,Art.Border,1);
             a.Label("Crosshair editor",180,34,14,Art.Secondary);
+            DrawUpdateButton();
             string state=enabled && !secure && Native.Windows?"Retry":"Overlay";
             a.Label(state,746,34,14,Available(OverlayBtn)?Art.Text:Art.Secondary,false,2);
             Switch(762,34,enabledAnim,OverlayBtn);
@@ -241,7 +249,7 @@ namespace Sight {
             time=clock();
             a.Begin(graphics,scale);
             graphics.Clear(Art.Background);
-            Header(); Preview(); Editor(); Footer();
+            Header(); Preview(); Editor(); Footer(); DrawUpdatePanel();
             if(keyFocus && focused>=0) {
                 var b=regions[focused];
                 a.Frame(b.X-2,b.Y-2,b.Width+4,b.Height+4,8,Art.White,1.4f);
@@ -250,7 +258,16 @@ namespace Sight {
             graphics.Restore(state);
         }
         protected override void OnPaint(PaintEventArgs e) {
-            if(a!=null) DrawFrame(e.Graphics);
+            if(a==null) return;
+            if(Spinner && e.ClipRectangle.Bottom<57*scale && e.ClipRectangle.Top>10*scale &&
+                e.ClipRectangle.Left>497*scale && e.ClipRectangle.Right<669*scale) {
+                // Avoid repainting the scene at every frame of a network wait.
+                var state=e.Graphics.Save();
+                time=clock();
+                a.Begin(e.Graphics,scale);
+                DrawUpdateButton();
+                e.Graphics.Restore(state);
+            } else DrawFrame(e.Graphics);
         }
     }
 }

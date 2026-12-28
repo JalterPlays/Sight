@@ -12,8 +12,8 @@ namespace Sight {
                 form=owner;
                 for(int i=0;i<Count;i++) items[i]=new ItemReader(form,i,this);
             }
-            public override int GetChildCount() {return Count;}
-            public override AccessibleObject GetChild(int index) {return index<0 || index>=Count?null:items[index];}
+            public override int GetChildCount() {return form.VisibleItems;}
+            public override AccessibleObject GetChild(int index) {return index<0 || index>=form.VisibleItems?null:items[index];}
             public override AccessibleObject GetFocused() {return GetChild(form.focused);}
             public override AccessibleObject HitTest(int x,int y) {
                 return GetChild(form.Hit(form.PointToClient(new Point(x,y))))??base.HitTest(x,y);
@@ -26,6 +26,13 @@ namespace Sight {
             internal ItemReader(Studio studio,int index,AccessibleObject window) {form=studio;id=index;parent=window;}
             public override AccessibleObject Parent {get{return parent;}}
             public override string Name {get{return form.ItemLabel(id);}}
+            public override string Description {
+                get {
+                    if(id==ViewUpdate && form.update!=null)
+                        return form.updateTitle+". "+form.updateDetail+" "+form.updateHint;
+                    return null;
+                }
+            }
             public override Rectangle Bounds {
                 get {
                     var b=form.regions[id];

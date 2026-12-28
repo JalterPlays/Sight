@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -59,6 +61,104 @@ namespace Sight {
             s.Zoom=2;s.Scene=2;s.Animate=false;s.Reset();
             Check(s.Style==Shape.Cross && s.Zoom==2 && s.Scene==2 && !s.Animate,"Reset scope");
         }
+        static UpdateResult Compare(Updates.Reply release,Updates.Reply source=new Updates.Reply()) {
+            int calls=0;
+            var outcome=Updates.CompareAsync(path=>{
+                calls++;
+                Check(path==(calls==1?"repos/JalterPlays/Sight/releases/latest":
+                    "repos/JalterPlays/Sight/contents/src/Assembly.cs?ref=main"),"GitHub request path");
+                return Task.FromResult(calls==1?release:source);
+            },new Version(2,1,0,0)).GetAwaiter().GetResult();
+            Check(calls==(release.Status==404?2:1),"Only fall back to main for a missing release");
+            return outcome;
+        }
+        static Updates.Reply Release(string version) {
+            return new Updates.Reply(200,"{\"tag_name\":\""+version+"\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://example.org/\"}");
+        }
+        static void UpdateChecks() {
+            using(var cancelled=new CancellationTokenSource()){
+                cancelled.Cancel();
+                Check(Updates.CheckAsync(cancelled.Token).GetAwaiter().GetResult().State==UpdateState.Timeout,"Pre-cancelled request");
+            }
+            Check(Updates.ParseVersion("v2.1")==new Version(2,1,0,0),"Zero-fill version fields");
+            Check(Updates.Display(Updates.ParseVersion("2.1.3.4"))=="2.1.3.4","Display revision");
+            foreach(string tag in new[]{null,"","v","v2","1.2-beta.1","//example.org","1.2.3x","1.2\n","1.2/../latest","65535.1","1.2.3.4.5"})
+                Check(Updates.ParseVersion(tag)==null,"Reject an invalid version");
+            var next=Compare(Release("v2.10.1"));
+            Check(next.State==UpdateState.Newer && next.Page=="https://github.com/JalterPlays/Sight/releases/tag/v2.10.1",
+                "Compare versions numerically and ignore server-supplied links");
+            Check(Compare(Release("v2.1.0")).State==UpdateState.Current,"Equal release");
+            Check(Compare(Release("v1.9.0")).State==UpdateState.Current,"Never suggest downgrades");
+            Check(Compare(Release("2.1.0.1")).State==UpdateState.Newer,"Revision update");
+            Check(Compare(Release("2.2-rc")).State==UpdateState.Invalid,"Reject prerelease suffix");
+            Check(Compare(Release("2.2/not-a-tag")).State==UpdateState.Invalid,"Invalid link");
+            foreach(string text in new[]{"", "bad data", "{}", "null", "{\"tag_name\":\"v3\"}",
+                "{\"tag_name\":\"v3.0\",\"draft\":true,\"prerelease\":false}",
+                "{\"tag_name\":\"v3.0\",\"draft\":false,\"prerelease\":true}"})
+                Check(Compare(new Updates.Reply(200,text)).State==UpdateState.Invalid,"Handle malformed, draft and prerelease metadata");
+            var missing=new Updates.Reply(404);
+            var raw=new Updates.Reply(200,"using System;\r\n[assembly: AssemblyVersion(\"2.3.0.0\")]\r\n");
+            var fromMain=Compare(missing,raw);
+            Check(fromMain.State==UpdateState.Newer && fromMain.Page=="https://github.com/JalterPlays/Sight/tree/main","Check main without a release");
+            Check(Compare(missing,new Updates.Reply(200,"// "+raw.Body.Replace("\r\n",""))).State==UpdateState.Invalid,
+                "Ignore a comment containing a version");
+            Check(Compare(missing,new Updates.Reply(200,raw.Body+raw.Body)).State==UpdateState.Invalid,"Ambiguous assembly versions");
+            Check(Compare(missing,new Updates.Reply(200,"[assembly:AssemblyVersion(\"2.1.0.0\")]")).State==UpdateState.Current,"Main at installed version");
+            foreach(int status in new[]{401,403,404})
+                Check(Compare(missing,new Updates.Reply(status)).State==UpdateState.Access,"Do not report a private repo as up to date");
+            Check(Compare(new Updates.Reply(401)).State==UpdateState.Access,"Authentication failure");
+            Check(Compare(new Updates.Reply(429)).State==UpdateState.RateLimit,"Rate limiting");
+            Check(Compare(new Updates.Reply(500)).State==UpdateState.Offline,"Server failure");
+            Check(Compare(new Updates.Reply(302)).State==UpdateState.Offline,"Reject redirects");
+            Check(Updates.ReadCliResponse("HTTP/2.0 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\n\r\n{}",1).Status==429,
+                  "Rate limit reported through CLI");
+            Check(Updates.ReadCliResponse("",4).Status==401,"CLI login required");
+            Check(Updates.ReadCliResponse("HTTP/2.0 404 Not Found\n\n{}",1).Status==404,"CLI missing release");
+            Check(Updates.ReadCliResponse("HTTP/1.1 200 OK\r\nx: y\r\n\r\nhello",0).Body=="hello","Parse CLI body");
+            Check(Updates.ReadCliResponse("HTTP/2.0 200 OK\n\n{}",1).Status!=200,"Failed CLI must not claim success");
+        }
+        static void PumpUntil(Func<bool> condition) {
+            var limit=System.Diagnostics.Stopwatch.StartNew();
+            while(!condition() && limit.ElapsedMilliseconds<3000) {
+                Application.DoEvents();System.Threading.Thread.Sleep(5);
+            }
+            Check(condition(),"Timed out waiting for update UI");
+        }
+        void UpdateInteraction(ref double now) {
+            var pending=new TaskCompletionSource<UpdateResult>();
+            int calls=0;
+            checkForUpdates=token=>{Interlocked.Increment(ref calls);return pending.Task;};
+            ClickAt(575,34);ClickAt(575,34);
+            PumpUntil(()=>calls>0);
+            Check(calls==1 && updateRequest!=null && !Available(CheckId) && Spinner,"Prevent duplicate requests");
+            ClickAt(620,150);
+            Check(settings.Style==Shape.Dot,"Editing stays responsive");
+            pending.SetResult(Compare(Release("v2.10.0")));
+            PumpUntil(()=>update!=null);
+            Check(update.State==UpdateState.Newer && names[ViewUpdate]=="View release" && !Spinner,"New release state");
+            Check(AccessibilityObject.GetChildCount()==Count && AccessibilityObject.GetChild(ViewUpdate).Description.Contains("2.10.0"),
+                "Expose update details to accessibility clients");
+            now+=300;
+            ClickAt(534,149);
+            Check(settings.Style==Shape.Dot,"Block clicks through the results panel");
+            Key(Keys.Tab);Check(focused==DismissUpdate,"Tab into popup");
+            Key(Keys.Shift|Keys.Tab);Check(focused==UpdateAction,"Wrap popup focus");
+            Key(Keys.Escape);Check(update==null && !Available(ViewUpdate),"Escape closes popup");
+            checkForUpdates=token=>Task.FromResult(new UpdateResult(UpdateState.Access));
+            ClickAt(575,34);
+            PumpUntil(()=>update!=null);
+            Check(names[UpdateAction]=="GitHub CLI" && updateTitle.Contains("access"),"Private repo instructions");
+            ClickAt(642,102);Check(update==null,"Dismiss result");
+            checkForUpdates=token=>Task.FromResult(new UpdateResult(UpdateState.Timeout));
+            ClickAt(575,34);PumpUntil(()=>update!=null);
+            Check(names[UpdateAction]=="Try again","Timeout can be retried");
+            checkForUpdates=token=>Task.FromResult(new UpdateResult(UpdateState.Current,Updates.Installed));
+            ClickAt(561,201);PumpUntil(()=>update!=null && update.State==UpdateState.Current);
+            Check(updateTitle=="Sight is up to date","Successful retry");
+            ClickAt(561,201);Check(update==null,"Done closes update results");
+            ClickAt(535,149);
+            now+=500;
+        }
         void Snap(string name) {
             using(var image=new Bitmap(ClientSize.Width,ClientSize.Height)){
                 using(var graphics=Graphics.FromImage(image)) DrawFrame(graphics);
@@ -75,11 +175,12 @@ namespace Sight {
         }
         void Interaction(ref double now){
             Show(); Application.DoEvents();
-            Check(AccessibilityObject.GetChildCount()==Count,"Accessible child count");
-            for(int i=0;i<Count;i++) {
+            Check(AccessibilityObject.GetChildCount()==CheckId+1,"Accessible child count");
+            for(int i=0;i<VisibleItems;i++) {
                 var child=AccessibilityObject.GetChild(i);
                 Check(child.Name.Length>0 && child.Bounds.Width>0 && child.Bounds.Height>0,"Accessible child "+i);
             }
+            UpdateInteraction(ref now);
             ClickAt(705,150);Check(settings.Style==Shape.Ring,"Select ring");
             now+=75;
             Check(shapeAnim.Get(now)>0 && shapeAnim.Get(now)<2 && frames.Enabled,"Shape in motion");
@@ -119,10 +220,24 @@ namespace Sight {
             now+=1000;
             for(int i=0;i<5;i++){Application.DoEvents();System.Threading.Thread.Sleep(20);}
             Check(!frames.Enabled,"Animation timer stops at rest");
+            ClickAt(895,533);
+            var completion=new TaskCompletionSource<UpdateResult>();
+            checkForUpdates=token=>{
+                token.Register(()=>completion.TrySetCanceled());
+                return completion.Task;
+            };
+            Key(Keys.Tab);
+            Check(focused==CheckId,"Reach the update button from the keyboard");
+            Key(Keys.Enter);
+            var cancellation=updateRequest.Token;
+            Check(!Motion && !Spinner && !frames.Enabled,"Reduced motion also disables the update spinner");
             Close();
+            Check(cancellation.IsCancellationRequested,"Closing cancels a pending check");
+            Application.DoEvents();
         }
         [STAThread] internal static void Main(string[] args) {
             Geometry();
+            UpdateChecks();
             var t=new Tween(0);
             t.To(1,0,200);
             float mid=t.Get(80);t.To(0,80,100);
