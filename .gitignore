@@ -19,3 +19,14 @@ Thumbs.db
 
 # Generated release checksum
 /SHA256.txt
+
+# Keep signing material and local packaging intermediates out of source control.
+*.pfx
+*.p12
+*.key
+*.pem
+*.snk
+*.pvk
+*.password
+*.exe.sig
+/private/

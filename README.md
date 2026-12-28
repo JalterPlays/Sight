@@ -2,15 +2,31 @@
 
 Sight is a lightweight crosshair editor for Windows. Choose a cross, dot, ring, T, or diagonal, then adjust its color, dimensions, opacity, and outline. The click-through overlay stays centered on your chosen screen.
 
-**[Download Sight 2.3.0](https://github.com/JalterPlays/Sight/raw/refs/tags/v2.3.0/dist/Sight.exe)** · [Release notes](https://github.com/JalterPlays/Sight/releases/tag/v2.3.0) · [SHA-256](https://raw.githubusercontent.com/JalterPlays/Sight/refs/tags/v2.3.0/dist/SHA256.txt)
+**Sight 2.4.0 · Profiles & Personalization** is the test version on this branch. [Sight 2.3.0](https://github.com/JalterPlays/Sight/releases/tag/v2.3.0) remains the public stable release. Build the branch with `Build.cmd` to try the changes.
 
-![Sight 2.3 with the crosshair screen menu open on a simulated three-screen desktop](docs/preview.png)
+![Sight 2.4.0 profile library in preview mode](docs/preview.png)
 
-[Watch the 15-second demo](docs/demo.mp4)
+[Watch the 24-second walkthrough](docs/demo.mp4) · [See the preset gallery](docs/presets.png)
+
+## Profiles and presets
+
+Open **Profiles** above the preview or press **Ctrl + P**. Sight keeps up to 32 profiles on this Windows account. Your previous design becomes **My crosshair**, with **Ice dot** and **Orbit** as two more starting points.
+
+- Select a card to edit its design. Each shape remembers its own color, dimensions, opacity and outline. Changes save automatically. Switching shapes and returning to the first one restores the original settings.
+- Use **+** to create a new profile. **Duplicate** copies every saved shape and position. **Rename** changes only the name. **Delete** asks for confirmation and always leaves at least one profile.
+- In **Preset gallery**, select one of 12 designs to add a new editable copy. Use the page buttons, the mouse wheel or **Page Up** and **Page Down**.
+- **Copy code** puts a short, case-sensitive `SIGHT1-` code on the clipboard. **Import code** previews it before adding a new profile. Only the active shape’s design travels with the code. The name, other shapes, screen, position and keyboard preferences stay local.
+
+## Position, hotkeys and tray
+
+- **Position** sets the active profile’s offset in physical pixels from the selected screen’s center. Type signed values, use the plus and minus buttons, scroll on a control or press the arrow keys. **Shift** moves ten pixels at once. Positive X moves right and positive Y moves down. **Reset to center** sets both to zero. The limit is 500 pixels per axis or less on a small display. A temporary smaller display keeps the saved offsets.
+- Choose **Hotkeys** to rebind any shortcut. Click an action and press a combination with **Ctrl** or **Alt**. **Backspace** clears it and **Esc** cancels. Windows registers only the selected combinations. If the new shortcut is in use, the previous working combination remains registered.
+- **To tray** hides the editor. Click the Sight icon in the Windows notification area to restore the editor, or right-click to change profiles, toggle the overlay or exit. **Hotkeys → Minimize to system tray** makes the minimize button do the same. The close button exits Sight.
+- The overlay remembers when you turn it off, including across an update. Older versions didn’t save this setting, so the initial upgrade uses the previous default of on.
 
 ## Choose the crosshair screen
 
-In Sight 2.3.0, open **Screen 1** (or the current screen number) in the title bar, beside **Update Sight**. Choose a monitor by number, resolution and position. The crosshair moves immediately. You can keep the editor open on a different monitor.
+Open **Screen 1** (or the current screen number) in the title bar, beside **Update Sight**. Use **Identify screens** to briefly show a numbered label on each display. Choose a monitor by number, resolution and position. The crosshair moves immediately. You can keep the editor open on a different monitor.
 
 - **Follow primary** is the default. Sight follows changes to the primary display in Windows. The button shows **Auto**.
 - Choose a numbered screen to keep using that display even when another one becomes primary. Sight remembers the selection when you close the editor.
@@ -20,18 +36,18 @@ Sight uses the full screen area, including the space occupied by the taskbar. It
 
 ## Download and update
 
-Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges. The executable is unsigned.
+Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges. The stable 2.3.0 build is unsigned. The 2.4.0 local package uses a self-signed project certificate. It does not establish a publicly trusted Windows publisher or guarantee Defender acceptance. Keep Windows security protections enabled and leave any flagged file quarantined pending review.
 
 **Upgrading from 2.1 or earlier?** Close the old copy and replace it with the new download once. Your saved preferences carry over.
 
 Starting with 2.2, click **Update Sight** in the title bar. If GitHub has a newer stable release, Sight downloads it, verifies the package, saves your settings, replaces the executable and restarts automatically. It keeps the original filename and folder. No GitHub account, CLI or token is needed for public releases. The arrow beside **Update Sight** opens the release history.
 
-- Updates run only when you click the button. Use **Cancel** or **Esc** during a download to stop it.
+- Updates run only when you click the button. Use **Cancel** or **Esc** during a download to stop it. If you dismiss the popup, the toolbar still shows **Cancel** and the transfer percentage.
 - Sight accepts a single verified `Sight.exe` from the latest stable release of `JalterPlays/Sight`. It checks the file size, SHA-256 digest, assembly name and version. It ignores drafts, prereleases and unbuilt changes on `main`.
 - A temporary copy of the current app waits for Sight to exit and replaces the original file with a backup. If the new version fails to launch or exits before the editor opens, the helper attempts to restore and reopen the previous version. If startup stalls, the backup stays in the adjacent `Sight-update-…` folder as `previous.bin`.
 - If the folder is read-only, move the executable to a writable folder. If verification fails, keep the installed copy and check the [release page](https://github.com/JalterPlays/Sight/releases).
 
-The update source is GitHub over HTTPS. The digest checks that the file matches the release metadata. The binary has no separate publisher signature.
+Sight 2.4.0 and later require a separate RSA-SHA256 signature over the exact executable using a public key embedded in the installed app. This is independent of the Windows publisher certificate. Earlier updaters can only check the original GitHub metadata, file hash and assembly identity on the first upgrade. [Signing and release instructions](docs/signing.md) explain how to verify a package and prepare a future release.
 
 ### Optional private access
 
@@ -51,14 +67,18 @@ Minimize Sight to see the overlay. While editing, Sight hides the crosshair if i
 
 | Shortcut | Action |
 | --- | --- |
+| **Ctrl + P** | Open or close Profiles in the editor |
 | **Ctrl + Alt + X** | Toggle the desktop overlay |
+| **Ctrl + Alt + C** | Next profile |
+| **Ctrl + Alt + Z** | Previous profile |
+| **Page Up** / **Page Down** | Change library pages |
 | **Tab** / **Shift + Tab** | Move between controls |
 | **Enter** / **Space** | Activate a focused control |
 | **F4** or **↓** on the screen selector | Open the menu. Use the arrow keys, then **Enter** to select or **Esc** to dismiss |
 | **Arrow keys** / **Shift + arrow keys** | Adjust a slider by one or five |
 | **Home** / **End** | Set a slider to its minimum or maximum |
 
-Closing the editor exits Sight and saves your preferences in `HKEY_CURRENT_USER\Software\SightCrosshair`. Sight reads colors, dimensions, opacity, and outline from the original version. **Reset** restores the default crosshair while keeping the screen, scene, zoom, and motion preferences.
+Closing the editor exits Sight and saves your preferences in `HKEY_CURRENT_USER\Software\SightCrosshair`. Sight reads colors, dimensions, opacity, and outline from the original version. **Reset** restores the current profile’s default crosshair and clears its saved shape variants. Other profiles, position, screen, scene, zoom, and motion preferences stay unchanged.
 
 ## Check screenshot behavior
 
@@ -76,21 +96,12 @@ Clone the repository or extract a source ZIP. In the project folder, run these c
 .\Sight.exe
 ```
 
-The build uses the Windows .NET Framework C# compiler and embeds the artwork. The [automated checks](tests/Checks.cs) use simulated displays and GitHub responses, temporary files and local graphics. They cover screen selection and reconnection, release selection, anonymous access, redirect handling, package integrity, backup and restore, crosshair geometry, animation and layout. Additional interactive checks run on a Linux virtual display under Mono.
+The build uses the Windows .NET Framework C# compiler and embeds the artwork. The [automated checks](tests/) use simulated displays and GitHub responses, temporary files and local graphics. They cover screen selection and reconnection, release selection, anonymous access, redirect handling, package integrity, backup and restore, crosshair geometry, animation and layout. Additional interactive checks run on a Linux virtual display under Mono.
 
-For a Windows display test, put two monitors in extended mode with different scaling. Position the second to the left or above the first. Select it in Sight and check the center while the editor is on the other display. Disconnect and reconnect it, then restart Sight and check the saved choice. Repeat the Snipping Tool check on the selected screen.
+For a physical Windows display test, put two monitors in extended mode with different scaling. Position the second to the left or above the first. Select it in Sight and check the center while the editor is on the other display. Disconnect and reconnect it, then restart Sight and check the saved choice. Repeat the Snipping Tool check on the selected screen.
 
-### Publish an update
+### Package a release
 
-1. Increase both version attributes in [src/Assembly.cs](src/Assembly.cs). Build and test the program with the commands above.
-2. Generate `SHA256.txt` from the exact executable to be published. In PowerShell, run the following command.
-
-   ```powershell
-   ((Get-FileHash -Algorithm SHA256 .\Sight.exe).Hash.ToLowerInvariant() + '  Sight.exe') | Set-Content -Encoding ascii .\SHA256.txt
-   ```
-
-3. For a standard release, tag the corresponding commit with the matching version, for example `v2.2.0`. Attach `Sight.exe` and `SHA256.txt` to a GitHub release and publish it as the latest stable version. Keep the app under 32 MiB. The updater uses GitHub's asset digest when available and the release checksum file as a fallback.
-4. A release can also link to static files on its tag, as in 2.2.0. Put `dist/Sight.exe` and `dist/SHA256.txt` on the release commit only. Include a separate line in the release description with `<!-- sight-dist-v1 SIZE SHA256 -->`, replacing `SIZE` with the decimal byte count and `SHA256` with 64 lowercase hex digits. Sight only fetches the fixed path on the matching tag. It ignores download URLs in the notes.
-5. Keep the restart handshake in [src/Installer.cs](src/Installer.cs) compatible with older versions. Test installation from the previous release, including a path containing spaces.
+Follow [the signing guide](docs/signing.md) after tests pass. Manual builds are unsigned unless a maintainer signs them separately. The Windows test job compiles and tests source with read-only repository access. It has no signing credentials and cannot publish a release.
 
 The [C# source](src/) uses Windows Forms and System.Drawing. The [assets](assets/) directory includes the ready-to-build PNG and ICO files. To regenerate them, run `python assets/scenes.py` with Inkscape installed and `python assets/icon.py` with Inkscape and ImageMagick's `convert` command available.

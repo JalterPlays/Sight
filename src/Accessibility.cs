@@ -4,6 +4,12 @@ using System.Windows.Forms;
 
 namespace Sight {
     internal sealed partial class Studio {
+        int VisibleItems {get{return ChildIndex(Count);}}
+        int ChildIndex(int id) {
+            int index=0;
+            for(int i=0;i<id;i++) if(Present(i)) index++;
+            return index;
+        }
         protected override AccessibleObject CreateAccessibilityInstance() {return new WindowReader(this);}
         sealed class WindowReader : ControlAccessibleObject {
             readonly Studio form;
@@ -13,10 +19,19 @@ namespace Sight {
                 for(int i=0;i<Count;i++) items[i]=new ItemReader(form,i,this);
             }
             public override int GetChildCount() {return form.VisibleItems;}
-            public override AccessibleObject GetChild(int index) {return index<0 || index>=form.VisibleItems?null:items[index];}
-            public override AccessibleObject GetFocused() {return GetChild(form.focused);}
+            public override AccessibleObject GetChild(int index) {
+                if(index<0) return null;
+                for(int i=0;i<Count;i++) if(form.Present(i) && index--==0) return items[i];
+                return null;
+            }
+            public override AccessibleObject GetFocused() {
+                if(form.prompt.Visible && form.prompt.Focused) return form.prompt.AccessibilityObject;
+                if(form.field.Visible && form.field.Focused) return form.field.AccessibilityObject;
+                return form.Present(form.focused)?items[form.focused]:null;
+            }
             public override AccessibleObject HitTest(int x,int y) {
-                return GetChild(form.Hit(form.PointToClient(new Point(x,y))))??base.HitTest(x,y);
+                int id=form.Hit(form.PointToClient(new Point(x,y)));
+                return id<0?base.HitTest(x,y):items[id];
             }
         }
         sealed class ItemReader : AccessibleObject {
@@ -29,6 +44,10 @@ namespace Sight {
             public override string Description {
                 get {
                     if(id==ScreenId) return form.ScreenDescription;
+                    if(id==ProfilesBtn) return "Profile library and presets. Current profile "+form.settings.Active.Name;
+                    if(id>=Bind && id<Bind+3) return "Press to record a new hotkey. Backspace clears it.";
+                    if(id==ShortcutsBtn) return "Edit hotkeys and tray preferences.";
+                    if(id==PositionBtn) return "Adjust the active profile in pixels.";
                     if(id==ViewUpdate && form.update!=null)
                         return form.updateTitle+". "+form.updateDetail+" "+form.updateHint;
                     return null;
@@ -45,7 +64,10 @@ namespace Sight {
                 get {
                     if(id==ScreenId) return AccessibleRole.ButtonDropDown;
                     if(id>=Slider && id<Slider+5) return AccessibleRole.Slider;
-                    if(id==OutlineId || id==AnimateId || id==OverlayBtn) return AccessibleRole.CheckButton;
+                    if(id==XValue || id==YValue) return AccessibleRole.SpinButton;
+                    if(id==MineTab || id==GalleryTab) return AccessibleRole.PageTab;
+                    if(id>=Card && id<Card+6 && !form.Gallery && !form.AddTile(id-Card)) return AccessibleRole.RadioButton;
+                    if(id==OutlineId || id==AnimateId || id==OverlayBtn || id==TrayOption) return AccessibleRole.CheckButton;
                     if(id>=ShapeId && id<MoreColor || id>=SceneId && id<ResetId) return AccessibleRole.RadioButton;
                     return AccessibleRole.PushButton;
                 }
@@ -54,12 +76,17 @@ namespace Sight {
                 get {
                     if(id==ScreenId) return form.displays.Active==null?"No screen":form.displays.Active.Name;
                     if(Role==AccessibleRole.Slider) return form.settings.Values[id-Slider].ToString();
+                    if(id==XValue || id==YValue) return form.Offset(id==YValue).ToString();
+                    if(id>=Bind && id<Bind+3) return Shortcuts.Describe(form.settings.Bindings[id-Bind]);
+                    if(id==ProfilesBtn) return form.settings.Active.Name;
                     if(id==MoreColor || id==Hex) return "#"+(form.settings.Ink.ToArgb()&0xffffff).ToString("X6");
                     return null;
                 }
                 set {
                     int n;
-                    if(Role==AccessibleRole.Slider && int.TryParse(value,out n)) form.Slide(id-Slider,n,true);
+                    if(!form.Available(id) || !int.TryParse(value,out n)) return;
+                    if(Role==AccessibleRole.Slider) form.Slide(id-Slider,n,true);
+                    else if(id==XValue || id==YValue) form.SetOffset(id==YValue,n);
                 }
             }
             public override string DefaultAction {get{return Role==AccessibleRole.Slider?"Adjust":"Press";}}

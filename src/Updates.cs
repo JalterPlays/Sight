@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 namespace Sight {
     internal enum UpdateState {
         Current, Newer, Access, RateLimit, Offline, Timeout, Invalid, NoRelease,
-        MissingPackage, Integrity, InstallFailed, Installed, Restored
+        MissingPackage, Integrity, Signature, InstallFailed, Installed, Restored
     }
 
     internal sealed class UpdateResult {
@@ -21,10 +21,11 @@ namespace Sight {
         internal readonly Version Remote;
         internal readonly string Tag;
         internal readonly Updates.Asset Package, Checksum;
+        internal readonly string Signature;
         internal bool RequiresToken;
         internal UpdateResult(UpdateState state,Version remote=null,string tag=null,
-                              Updates.Asset package=null,Updates.Asset checksum=null) {
-            State=state;Remote=remote;Tag=tag;Package=package;Checksum=checksum;
+                              Updates.Asset package=null,Updates.Asset checksum=null,string signature=null) {
+            State=state;Remote=remote;Tag=tag;Package=package;Checksum=checksum;Signature=signature;
         }
         internal string Page {
             get {return Updates.Project+(Tag==null?"/releases":"/releases/tag/"+Uri.EscapeDataString(Tag));}
@@ -116,7 +117,9 @@ namespace Sight {
                 if(checksum==null || !checksum.Valid(256) || checksum.Id==package.Id)
                     return new UpdateResult(UpdateState.MissingPackage,remote,info.Tag);
             } else if(!Regex.IsMatch(package.Digest,@"\Asha256:[a-fA-F0-9]{64}\z")) return invalid;
-            return new UpdateResult(UpdateState.Newer,remote,info.Tag,package,checksum);
+            string signature=UpdateTrust.Signature(info.Body);
+            if(signature==null) return new UpdateResult(UpdateState.Signature,remote,info.Tag);
+            return new UpdateResult(UpdateState.Newer,remote,info.Tag,package,checksum,signature);
         }
         internal static HttpClient Client() {
             return new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
@@ -234,6 +237,7 @@ namespace Sight {
             byte[] bytes=await Get(http,AssetPath(plan.Package),token,plan.Package,progress,cancel).ConfigureAwait(false);
             if(!String.Equals(Installer.Digest(bytes),expected,StringComparison.OrdinalIgnoreCase))
                 throw new UpdateError(UpdateState.Integrity);
+            if(!UpdateTrust.Verify(bytes,plan.Signature)) throw new UpdateError(UpdateState.Signature);
             return bytes;
         }
     }

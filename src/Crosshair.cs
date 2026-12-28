@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using System.Windows.Forms;
 
 namespace Sight {
     internal enum Shape { Cross, Dot, Ring, Tee, Diagonal }
@@ -16,19 +17,22 @@ namespace Sight {
             Color.FromArgb(255,97,160), Color.FromArgb(255,102,80), Color.FromArgb(255,215,74), Color.White
         };
         const string Key = @"Software\SightCrosshair";
-        internal int[] Values = {10,2,4,2,100};
-        internal Shape Style;
-        internal Color Ink = Palette[0];
-        internal bool Outline = true, Animate = true;
-        internal int Scene, Zoom = 1;
-        internal string ScreenKey = ""; // Empty follows the Windows primary display.
+        readonly string storage;
+        internal Settings(string key=Key) {storage=key;}
+        internal Library Profiles=new Library();
+        internal Profile Active {get{return Profiles.Active;}}
+        internal Look Design {get{return Active.Current;}}
+        internal int[] Values {get{return Design.Values;}}
+        internal Shape Style {get{return Design.Style;}}
+        internal Color Ink {get{return Design.Ink;}set{Design.Ink=value;}}
+        internal bool Outline {get{return Design.Outline;}set{Design.Outline=value;}}
+        internal bool Animate=true, OverlayOn=true, MinimizeToTray;
+        internal Keys[] Bindings=Shortcuts.Defaults();
+        internal int Scene,Zoom=1;
+        internal string ScreenKey=""; // Empty follows the Windows primary display.
 
         internal static int Clamp(int n, int low, int high) { return Math.Max(low,Math.Min(n,high)); }
-        internal int Minimum(int i) {
-            if(i==0 && Style==Shape.Ring) return 2;
-            if(i==3 && Style==Shape.Dot) return 1;
-            return Min[i];
-        }
+        internal int Minimum(int i) {return Design.Minimum(i);}
         internal bool Enabled(int i) {
             if(Style==Shape.Dot) return i>=3;
             return Style!=Shape.Ring || i!=2;
@@ -43,30 +47,33 @@ namespace Sight {
             // At least one element must remain visible, even for settings from v1.
             if(Values[0]==0 && Values[3]==0) Values[i==3?0:3]=1;
         }
-        internal void Choose(Shape style) {
-            Style=style;
-            if(Style==Shape.Dot && Values[3]==0) Values[3]=4;
-            if(Style==Shape.Ring && Values[0]<2) Values[0]=8;
-            for(int i=0;i<5;i++) Values[i]=Clamp(Values[i],Minimum(i),Max[i]);
-            if(Values[0]==0 && Values[3]==0) Values[0]=10;
-        }
-        internal void Reset() {
-            var defaults = new Settings();
-            Values=defaults.Values; Ink=defaults.Ink; Style=defaults.Style; Outline=true;
-        }
+        internal void Choose(Shape style) {Active.Choose(style);}
+        internal void Reset() {Active.Reset(new Look());}
         static int Read(RegistryKey key,string name,int fallback) {
             object v=key.GetValue(name);
             return v is int ? (int)v : fallback;
         }
-        internal static Settings Load() {
-            var s=new Settings();
+        internal static Settings Load(string keyPath=Key) {
+            var s=new Settings(keyPath);
             try {
-                using(var key=Registry.CurrentUser.OpenSubKey(Key)) {
+                using(var key=Registry.CurrentUser.OpenSubKey(keyPath)) {
                     if(key==null) return s;
-                    for(int i=0;i<5;i++) s.Values[i]=Read(key,Names[i],s.Values[i]);
-                    s.Choose((Shape)Clamp(Read(key,"Style",0),0,4));
-                    s.Ink=Color.FromArgb(255,Color.FromArgb(Read(key,"Color",s.Ink.ToArgb())));
-                    s.Outline=Read(key,"Outline",1)!=0;
+                    var library=Library.Unpack(key.GetValue("ProfilesV1") as byte[]);
+                    if(library==null) {
+                        var look=new Look();
+                        for(int i=0;i<5;i++) look.Values[i]=Read(key,Names[i],look.Values[i]);
+                        look.Style=(Shape)Clamp(Read(key,"Style",0),0,4);
+                        look.Ink=Art.Rgb(Read(key,"Color",look.Ink.ToArgb()));
+                        look.Outline=Read(key,"Outline",1)!=0;
+                        look.Normalize();
+                        library=new Library(look);
+                    }
+                    s.Profiles=library;
+                    s.OverlayOn=Read(key,"OverlayOn",1)!=0;
+                    s.MinimizeToTray=Read(key,"MinimizeToTray",0)!=0;
+                    var bindings=Shortcuts.Defaults();
+                    for(int i=0;i<bindings.Length;i++) bindings[i]=(Keys)Read(key,"Shortcut"+i,(int)bindings[i]);
+                    if(Shortcuts.ValidSet(bindings)) s.Bindings=bindings;
                     s.Animate=Read(key,"Animate",1)!=0;
                     s.Scene=Clamp(Read(key,"Scene",0),0,2);
                     s.Zoom=Clamp(Read(key,"Zoom",1),0,2);
@@ -77,8 +84,13 @@ namespace Sight {
         }
         internal bool Save() {
             try {
-                using(var key=Registry.CurrentUser.CreateSubKey(Key)) {
+                using(var key=Registry.CurrentUser.CreateSubKey(storage)) {
                     if(key==null) return false;
+                    key.SetValue("ProfilesV1",Profiles.Pack(),RegistryValueKind.Binary);
+                    key.SetValue("OverlayOn",OverlayOn?1:0);
+                    key.SetValue("MinimizeToTray",MinimizeToTray?1:0);
+                    for(int i=0;i<Bindings.Length;i++) key.SetValue("Shortcut"+i,(int)Bindings[i]);
+                    // Preserve the visible design for a rollback to an earlier build.
                     for(int i=0;i<5;i++) key.SetValue(Names[i],Values[i]);
                     key.SetValue("Style",(int)Style);
                     key.SetValue("Color",Ink.ToArgb());
@@ -98,7 +110,7 @@ namespace Sight {
     // where a translucent dot, outline and arms overlap.
     internal static class Crosshair {
         internal const int Size=128, Center=64;
-        static bool Inside(Settings s, int x, int y) {
+        static bool Inside(Look s, int x, int y) {
             int[] v=s.Values;
             int length=v[0], width=v[1], gap=v[2], dot=v[3];
             double dx=x+((dot&1)==0 ? .5 : 0), dy=y+((dot&1)==0 ? .5 : 0);
@@ -125,7 +137,8 @@ namespace Sight {
                 || (ay>=gap && ay<gap+length && x>=-width/2 && x<width-width/2
                     && (s.Style!=Shape.Tee || y>=0));
         }
-        internal static Bitmap Render(Settings s,bool preview=false) {
+        internal static Bitmap Render(Settings s,bool preview=false) {return Render(s.Design,preview);}
+        internal static Bitmap Render(Look s,bool preview=false) {
             int[] pixels=new int[Size*Size];
             int alpha=preview?(int)Math.Round(s.Values[4]*2.55):255;
             int ink=Color.FromArgb(alpha,s.Ink).ToArgb(), black=Color.FromArgb(alpha,Color.Black).ToArgb();

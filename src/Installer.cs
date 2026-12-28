@@ -84,13 +84,14 @@ namespace Sight {
 
         // No credentials, command scripts or user-selected destination paths
         // are passed to the worker. Only the original filename is replaced.
-        internal static Installer Prepare(byte[] data,Version version,CancellationToken cancel) {
+        internal static Installer Prepare(byte[] data,Version version,string signature,CancellationToken cancel) {
             cancel.ThrowIfCancellationRequested();
+            if(!UpdateTrust.Verify(data,signature)) throw new UpdateError(UpdateState.Signature);
             var job=Stage(Self,data,version);
             try {
                 string args;
                 using(var self=Process.GetCurrentProcess())
-                    args="--sight-apply "+self.Id+" "+version+" "+Digest(data);
+                    args="--sight-apply "+self.Id+" "+version+" "+Digest(data)+" "+signature;
                 using(var worker=Start(job.Helper,args)){
                     for(int i=0;i<200;i++){
                         cancel.ThrowIfCancellationRequested();
@@ -133,10 +134,11 @@ namespace Sight {
                 return File.Exists(Flag("shown"));
             }
         }
-        void Apply(int parentId,string digest,Version version) {
+        void Apply(int parentId,string digest,Version version,string signature) {
             if(!Regular(Folder) || !Regular(Target) || HashFile(Target)!=HashFile(Helper)
                 || version<=Updates.Installed) throw new InvalidDataException();
             Verify(Candidate,digest,version);
+            UpdateTrust.VerifyFile(Candidate,signature);
             using(var parent=Process.GetProcessById(parentId)) {
                 if(Native.Windows && !String.Equals(parent.MainModule.FileName,Target,StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException();
@@ -166,14 +168,14 @@ namespace Sight {
         }
         internal static void RunWorker(string[] args) {
             try {
-                if(args.Length!=4 || args[3].Length!=64) return;
+                if(args.Length!=5 || args[3].Length!=64 || args[4].Length!=512) return;
                 var here=new DirectoryInfo(Path.GetDirectoryName(Self));
                 if(here.Parent==null || !here.Name.StartsWith(Prefix,StringComparison.Ordinal)) return;
                 var job=new Installer(Path.Combine(here.Parent.FullName,Path.GetFileName(Self)),here.Name.Substring(Prefix.Length));
                 Version next=Updates.ParseVersion(args[2]);
                 int pid;
                 if(!int.TryParse(args[1],out pid) || next==null) return;
-                job.Apply(pid,args[3],next);
+                job.Apply(pid,args[3],next,args[4]);
             } catch(Exception) {
                 MessageBox.Show("Sight could not finish updating. Check the app folder for your original copy or previous.bin before trying again.",
                     "Sight update",MessageBoxButtons.OK,MessageBoxIcon.Warning);

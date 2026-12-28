@@ -21,6 +21,7 @@ namespace Sight {
             }
         }
         void ReloadScreens() {
+            DismissIdentification();
             if(ScreenMenuOpen) screenMenu.Close();
             displays=new DisplaySelection(connectedScreens(),settings.ScreenKey);
             RefreshDesktop();
@@ -36,6 +37,7 @@ namespace Sight {
         }
         void ChooseScreen(DisplayTarget screen) {
             settings.ScreenKey=screen==null?"":screen.Key;
+            ScheduleSave();
             ReloadScreens();
         }
         void MenuChanged(bool open) {
@@ -64,6 +66,7 @@ namespace Sight {
                 screenMenu.Items.Add(row);
                 if(selected) current=row;
             }
+            screenMenu.Items.Add(new IdentifyRow(this));
             var work=Screen.FromControl(this).WorkingArea;
             screenMenu.MaximumSize=new Size(automatic.Width+screenMenu.Padding.Horizontal,work.Height);
             screenMenu.Opened+=(s,e)=>MenuChanged(true);

@@ -128,6 +128,18 @@ namespace Sight {
             format.Alignment=align==0?StringAlignment.Near:align==1?StringAlignment.Center:StringAlignment.Far;
             using(var br=new SolidBrush(c)) G.DrawString(text,fonts[key],br,new PointF(x,y),format);
         }
+        internal void Fit(string text,float x,float y,float width,int size,Color c,bool bold=false) {
+            int key=bold?-size:size;
+            if(!fonts.ContainsKey(key)) fonts[key]=new Font(Native.Windows?"Segoe UI":"Open Sans",
+                size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
+            using(var clipped=(StringFormat)format.Clone())
+            using(var brush=new SolidBrush(c)) {
+                clipped.Alignment=StringAlignment.Near;
+                clipped.Trimming=StringTrimming.EllipsisCharacter;
+                clipped.FormatFlags=StringFormatFlags.NoWrap;
+                G.DrawString(text,fonts[key],brush,new RectangleF(x,y-size,width,2*size),clipped);
+            }
+        }
         internal void ImageAt(Bitmap img,float x,float y,float w,float h,float opacity,bool pixels) {
             if(opacity<=0) return;
             var state=G.Save();

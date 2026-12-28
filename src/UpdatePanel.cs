@@ -16,7 +16,7 @@ namespace Sight {
         UpdateResult update;
         string updateTitle, updateDetail, updateHint;
         bool Spinner {get{return updateRequest!=null && Motion && WindowState!=FormWindowState.Minimized;}}
-        int VisibleItems {get{return update==null?AccessId+1:Count;}}
+        bool CanCancelInHeader {get{return updateRequest!=null && !installCommitted && downloadPercent>=0 && update==null;}}
         int downloadPercent=-1;
         bool installCommitted, userCancelled;
         bool keyVisible=GitHubAccess.Saved;
@@ -26,7 +26,7 @@ namespace Sight {
             using(var client=Updates.Client()){
                 byte[] bytes=await Updates.Download(client,plan.RequiresToken?GitHubAccess.Token:null,plan,progress,cancel).ConfigureAwait(false);
                 cancel.ThrowIfCancellationRequested();
-                return Installer.Prepare(bytes,plan.Remote,cancel);
+                return Installer.Prepare(bytes,plan.Remote,plan.Signature,cancel);
             }
         }
         internal void AfterUpdate(bool restored) {
@@ -106,12 +106,13 @@ namespace Sight {
         void CloseUpdatePanel() {
             if(update==null) return;
             update=null;
-            if(focused>AccessId) focused=CheckId;
-            if(hovered>AccessId) HoverItem(-1);
+            if(focused>=DismissUpdate) focused=CheckId;
+            if(hovered>=DismissUpdate) HoverItem(-1);
             AccessibilityNotifyClients(AccessibleEvents.Reorder,-1);
             Invalidate();
         }
         void ShowUpdate(UpdateResult response) {
+            if(prompt.Visible) SetPanel(PanelKind.Closed);
             update=response;
             string installed=Updates.Display(Updates.Installed);
             names[ViewUpdate]=response.Tag==null?"Releases":"View release";
@@ -144,7 +145,12 @@ namespace Sight {
                     break;
                 case UpdateState.MissingPackage:
                     updateTitle="Release incomplete";
-                    updateDetail="No verifiable Sight.exe is attached to the release.";
+                    updateDetail="No verifiable Sight.exe is available for this release.";
+                    updateHint="Your installed copy is unchanged.";
+                    break;
+                case UpdateState.Signature:
+                    updateTitle="Update signature rejected";
+                    updateDetail="The Sight signature is missing or invalid.";
                     updateHint="Your installed copy is unchanged.";
                     break;
                 case UpdateState.Integrity:
@@ -186,11 +192,15 @@ namespace Sight {
             if(keyFocus && focused==CheckId) focused=DismissUpdate;
             Pulse(updateReveal,190);
             AccessibilityNotifyClients(AccessibleEvents.Reorder,-1);
-            AccessibilityNotifyClients(AccessibleEvents.SystemAlert,ViewUpdate);
+            AccessibilityNotifyClients(AccessibleEvents.SystemAlert,ChildIndex(ViewUpdate));
             Animate();
         }
         void HandleUpdate(int id) {
-            if(id==CheckId) {BeginUpdateCheck();return;}
+            if(id==CheckId) {
+                if(CanCancelInHeader) CancelUpdate();
+                else {SetPanel(PanelKind.Closed);BeginUpdateCheck();}
+                return;
+            }
             if(id==AccessId) {
                 if(keyVisible) ManageAccess();
                 else OpenPage(Updates.Project+"/releases");
@@ -221,8 +231,10 @@ namespace Sight {
             a.Frame(496,16,128,36,9,Art.Mix(Art.Border,Art.Dim,.7f*h));
             var state=a.G.Save();
             a.G.TranslateTransform(517,34);
-            if(Spinner) a.G.RotateTransform((float)(time*.42%360));
-            using(var pen=new Pen(icon,1.7f)) {
+            if(Spinner && !CanCancelInHeader) a.G.RotateTransform((float)(time*.42%360));
+            if(CanCancelInHeader) {
+                a.Line(-4,-4,4,4,icon,1.8f);a.Line(-4,4,4,-4,icon,1.8f);
+            } else using(var pen=new Pen(icon,1.7f)) {
                 pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
                 a.G.DrawArc(pen,-6,-6,12,12,-37,294);
             }
@@ -231,7 +243,7 @@ namespace Sight {
                 a.Line(5,-3,0,-3,icon,1.6f);
             }
             a.G.Restore(state);
-            string caption=!busy?"Update Sight":downloadPercent<0?"Checking…":downloadPercent==100?"Verifying…":downloadPercent+"%";
+            string caption=CanCancelInHeader?"Cancel "+downloadPercent+"%":!busy?"Update Sight":downloadPercent<0?"Checking…":downloadPercent==100?"Verifying…":downloadPercent+"%";
             a.Label(caption,531,33,13,busy?Art.Accent:Art.White);
             if(downloadPercent>=0) a.Box(505,49,110*downloadPercent/100f,2,1,Art.Accent);
             float access=Highlight(AccessId);

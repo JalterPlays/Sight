@@ -26,10 +26,15 @@ namespace Sight {
             return "Extended";
         }
         internal Rectangle OverlayBounds {
-            get {
-                return new Rectangle(Bounds.Left+Bounds.Width/2-Crosshair.Center,
-                    Bounds.Top+Bounds.Height/2-Crosshair.Center,Crosshair.Size,Crosshair.Size);
-            }
+            get {return AtOffset(0,0);}
+        }
+        internal int Limit(bool vertical) {
+            // A smaller temporary screen never throws away the saved position.
+            return Settings.Clamp((vertical?Bounds.Height:Bounds.Width)/2-Crosshair.Center,0,Profile.OffsetLimit);
+        }
+        internal Rectangle AtOffset(int x,int y) {
+            return new Rectangle(Bounds.Left+Bounds.Width/2-Crosshair.Center+Settings.Clamp(x,-Limit(false),Limit(false)),
+                Bounds.Top+Bounds.Height/2-Crosshair.Center+Settings.Clamp(y,-Limit(true),Limit(true)),Crosshair.Size,Crosshair.Size);
         }
 
         [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]

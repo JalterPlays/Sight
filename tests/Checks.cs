@@ -117,7 +117,7 @@ namespace Sight {
                     button.Description.Contains("primary"),"Accessible screen picker");
                 form.ClickAt(310,34);
                 Application.DoEvents();
-                Check(form.ScreenMenuOpen && form.screenMenu.Items.Count==3,"Open picker with auto and two screens");
+                Check(form.ScreenMenuOpen && form.screenMenu.Items.Count==4,"Open picker with auto, two screens and identify");
                 Check((button.State&AccessibleStates.Expanded)!=0 && ((ScreenRow)form.screenMenu.Items[0]).Checked,
                     "Automatic mode initially marked");
                 var row=(ScreenRow)form.screenMenu.Items[2];
@@ -177,6 +177,13 @@ namespace Sight {
             }
         }
         const string Payload="sample";
+        static string Fixture {
+            get {
+                using(var stream=typeof(Studio).Assembly.GetManifestResourceStream("update-fixture.txt"))
+                using(var reader=new System.IO.StreamReader(stream)) return reader.ReadToEnd().Trim();
+            }
+        }
+        static string SignedNote {get{return "<!-- sight-sign-v1 "+Fixture+" -->";}}
         static string Package(string digest=null) {
             return "{\"name\":\"Sight.exe\",\"id\":125,\"state\":\"uploaded\",\"size\":6,\"digest\":\""+
                 (digest??"sha256:"+Installer.Digest(Encoding.UTF8.GetBytes(Payload)))+
@@ -184,7 +191,7 @@ namespace Sight {
         }
         static UpdateResult Release(string version,string assets=null) {
             string json="{\"tag_name\":\""+version+"\",\"draft\":false,\"prerelease\":false,\"assets\":["+
-                (assets??Package())+"],\"html_url\":\"https://example.org/\"}";
+                (assets??Package())+"],\"body\":\""+SignedNote+"\",\"html_url\":\"https://example.org/\"}";
             return Updates.ParseRelease(Encoding.UTF8.GetBytes(json),new Version(2,2,0,0));
         }
         static void CheckDownload(UpdateResult plan,string payload,string redirect,bool expectSuccess,string checksum=null) {
@@ -220,7 +227,7 @@ namespace Sight {
         static void TaggedChecks() {
             var digest=Installer.Digest(Encoding.UTF8.GetBytes(Payload));
             string marker="<!-- sight-dist-v1 6 "+digest+" -->";
-            string json="{\"tag_name\":\"v2.8.0\",\"draft\":false,\"prerelease\":false,\"assets\":[],\"body\":\"Release notes\\r\\n"+marker+"\\r\\n\"}";
+            string json="{\"tag_name\":\"v2.8.0\",\"draft\":false,\"prerelease\":false,\"assets\":[],\"body\":\"Release notes\\r\\n"+marker+"\\r\\n"+SignedNote+"\\r\\n\"}";
             var plan=Updates.ParseRelease(Encoding.UTF8.GetBytes(json),new Version(2,2,0,0));
             Check(plan.State==UpdateState.Newer && plan.Package.DistTag=="v2.8.0","Tagged release metadata");
             using(var http=new HttpClient(new GitHubStub(req=>{
@@ -390,7 +397,7 @@ namespace Sight {
             PumpUntil(()=>downloadPercent==42);
             PumpUntil(()=>update!=null);
             Check(update.State==UpdateState.Newer && names[ViewUpdate]=="View release" && Spinner && names[UpdateAction]=="Cancel","Automatic download state");
-            Check(AccessibilityObject.GetChildCount()==Count && AccessibilityObject.GetChild(ViewUpdate).Description.Contains("2.10.0"),
+            Check(AccessibilityObject.GetChildCount()==TrayBtn+4 && AccessibilityObject.GetChild(ChildIndex(ViewUpdate)).Description.Contains("2.10.0"),
                 "Expose update details to accessibility clients");
             now+=300;
             ClickAt(534,149);
@@ -400,6 +407,13 @@ namespace Sight {
             Key(Keys.Escape);
             PumpUntil(()=>updateRequest==null);
             Check(transfer.Task.IsCanceled && update==null && !Available(ViewUpdate),"Escape cancels a transfer");
+            transfer=new TaskCompletionSource<Installer>();
+            ClickAt(575,34);PumpUntil(()=>downloadPercent==42 && update!=null);
+            ClickAt(642,102);
+            Check(update==null && CanCancelInHeader && Available(CheckId) &&
+                ItemLabel(CheckId).Contains("Cancel") && !transfer.Task.IsCanceled,"Dismiss leaves toolbar cancel available");
+            ClickAt(575,34);PumpUntil(()=>updateRequest==null);
+            Check(transfer.Task.IsCanceled && !CanCancelInHeader,"Toolbar cancels a hidden transfer");
             checkForUpdates=token=>Task.FromResult(new UpdateResult(UpdateState.Access));
             ClickAt(575,34);
             PumpUntil(()=>update!=null);
@@ -431,7 +445,7 @@ namespace Sight {
         }
         void Interaction(ref double now){
             Show(); Application.DoEvents();
-            Check(AccessibilityObject.GetChildCount()==AccessId+1,"Accessible child count");
+            Check(AccessibilityObject.GetChildCount()==TrayBtn+1,"Accessible child count");
             for(int i=0;i<VisibleItems;i++) {
                 var child=AccessibilityObject.GetChild(i);
                 Check(child.Name.Length>0 && child.Bounds.Width>0 && child.Bounds.Height>0,"Accessible child "+i);
@@ -492,6 +506,8 @@ namespace Sight {
             Application.DoEvents();
         }
         [STAThread] internal static void Main(string[] args) {
+            if(Native.Windows) Native.InitializeDpi();
+            ProfileChecks();BindingChecks();PersistenceChecks();SignatureChecks();
             Geometry();
             DisplayGeometry();
             UpdateChecks();
@@ -500,6 +516,7 @@ namespace Sight {
             float mid=t.Get(80);t.To(0,80,100);
             Check(mid==t.Get(80) && mid>0 && mid<1 && t.Get(180)==0,"Tween reversal");
             Application.EnableVisualStyles();
+            StudioChecks();
             foreach(float zoom in new[]{.8f,1f,1.25f,1.5f,2f}) {
                 if(!Native.Windows) DisplayInteraction(zoom);
                 double now=0;

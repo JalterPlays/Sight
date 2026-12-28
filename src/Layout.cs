@@ -8,7 +8,11 @@ namespace Sight {
         const int W=944, H=640;
         const int ScreenId=0, OverlayBtn=1, MinBtn=2, CloseBtn=3, Minus=4, Plus=5, SceneId=6, ResetId=9,
             ShapeId=10, ShadeId=15, MoreColor=22, Hex=23, Slider=24, OutlineId=29, AnimateId=30, CheckId=31,
-            AccessId=32, DismissUpdate=33, ViewUpdate=34, UpdateAction=35, Count=36;
+            AccessId=32, ProfilesBtn=33, PositionBtn=34, ShortcutsBtn=35, TrayBtn=36, DrawerX=37,
+            MineTab=38, GalleryTab=39, CreateBtn=40, Card=41, PrevPage=47, NextPage=48, RenameBtn=49,
+            DuplicateBtn=50, RemoveBtn=51, CopyBtn=52, ImportBtn=53, PromptCancel=54, PromptAccept=55,
+            XMinus=56, XValue=57, XPlus=58, YMinus=59, YValue=60, YPlus=61, Bind=62, TrayOption=65,
+            DefaultBtn=66, DoneBtn=67, DismissUpdate=68, ViewUpdate=69, UpdateAction=70, Count=71;
         static readonly string[] sceneNames={"Sunset","Night","Grid"};
         static readonly string[] styleNames={"Cross","Dot","Ring","T shape","Diagonal"};
         static readonly string[] colors={"Spring green","Sky blue","Violet","Pink","Coral","Gold","White"};
@@ -35,13 +39,24 @@ namespace Sight {
             Add(AnimateId,724,510,196,44,"Animations");
             Add(CheckId,496,16,128,36,"Update Sight");
             Add(AccessId,634,16,36,36,keyVisible?"GitHub access":"Release history");
+            DrawerLayout();
             Add(DismissUpdate,625,87,32,32,"Dismiss update information");
             Add(ViewUpdate,305,184,170,36,"Open repository");
             Add(UpdateAction,485,184,165,36,"Done");
         }
+        bool Present(int id) {
+            if(id<0 || id>=Count) return false;
+            if(id>=DismissUpdate) return update!=null;
+            if(id>=DrawerX) return DrawerVisible(id);
+            if(id>=ResetId && id<=AnimateId) return panel==PanelKind.Closed;
+            return true;
+        }
         bool Available(int id) {
-            if(id<0 || id>=VisibleItems) return false;
+            if(!Present(id)) return false;
+            if(id>=DrawerX && id<DismissUpdate) return DrawerAvailable(id);
+            if(id==CheckId && CanCancelInHeader) return true;
             if(id==ScreenId || id==CheckId || id==AccessId) return updateRequest==null;
+            if(id==TrayBtn) return Native.Windows;
             if(id==OverlayBtn) return Native.Windows;
             if(id==AnimateId) return allowMotion;
             if(id==Minus) return settings.Zoom>0;
@@ -51,11 +66,16 @@ namespace Sight {
         }
         string ItemLabel(int id) {
             if(id>=Slider && id<Slider+5) return settings.Label(id-Slider);
+            if(id==CheckId && CanCancelInHeader) return "Cancel update "+downloadPercent+"%";
             if(id==CheckId && updateRequest!=null) return downloadPercent<0?"Checking for updates":"Downloading update "+downloadPercent+"%";
             return names[id];
         }
         bool Selected(int id) {
             if(id==OverlayBtn) return enabled && secure;
+            if(id==TrayOption) return settings.MinimizeToTray;
+            if(id==MineTab) return panel==PanelKind.Profiles;
+            if(id==GalleryTab) return Gallery;
+            if(id>=Card && id<Card+6) return !Gallery && CardIndex(id-Card)==settings.Profiles.Selected;
             if(id==OutlineId) return settings.Outline;
             if(id==AnimateId) return Motion;
             if(id>=SceneId && id<SceneId+3) return settings.Scene==id-SceneId;
@@ -122,12 +142,7 @@ namespace Sight {
             g.Restore(save);
             a.Frame(26,88,440,470,16,Art.Alpha(Art.White,.11f));
             // Always paint the preview controls above the reticle at maximum zoom.
-            using(var p=new Pen(Art.White,1.5f)) {
-                g.DrawBezier(p,48,122,53,114,61,114,66,122);
-                g.DrawBezier(p,48,122,53,130,61,130,66,122);
-            }
-            a.Disc(57,122,2.8f,Art.White);
-            a.Label("Preview",75,121,14,Art.White,true);
+            ProfilePill();
             a.Box(332,104,116,36,11,Color.FromArgb(158,14,15,25));
             a.Frame(332,104,116,36,11,Art.Alpha(Art.White,.11f));
             foreach(int id in new[]{Minus,Plus}){
@@ -235,27 +250,17 @@ namespace Sight {
                 c=Art.Green;
             }
             a.Shield(36,610,c,secure);
-            a.Label(status,55,609,13,enabled && !secure && Native.Windows?c:Art.Secondary);
-            if(hot || !Native.Windows){
-                a.Label("Toggle overlay",639,609,13,Art.Secondary);
-                string[] keys={"Ctrl","Alt","X"};
-                int[] starts={750,815,876}, widths={44,40,40};
-                for(int i=0;i<3;i++){
-                    int x=starts[i],w=widths[i];
-                    a.Box(x,596,w,28,6,Art.Panel);
-                    a.Frame(x,596,w,28,6,Art.Border);
-                    a.Label(keys[i],x+w/2,609,12,Art.Text,true,1);
-                    if(i<2) a.Label("+",x+w+10,609,12,Art.Secondary,false,1);
-                }
-            } else a.Label("Ctrl + Alt + X is in use",915,609,13,Art.Secondary,false,2);
+            a.Fit(saveFailed?"Unable to save preferences.":status,55,609,366,13,
+                saveFailed?Art.Accent:enabled && !secure && Native.Windows?c:Art.Secondary);
+            FooterTools();
         }
         internal void DrawFrame(Graphics graphics) {
             var state=graphics.Save();
             time=clock();
             a.Begin(graphics,scale);
             graphics.Clear(Art.Background);
-            Header(); Preview(); Editor(); Footer(); DrawUpdatePanel();
-            if(keyFocus && focused>=0) {
+            Header(); Preview(); DrawDrawer(); Footer(); DrawUpdatePanel();
+            if(keyFocus && Present(focused) && !(prompt.Visible && prompt.Focused) && editingId<0 && !reveal.Running(time)) {
                 var b=regions[focused];
                 a.Frame(b.X-2,b.Y-2,b.Width+4,b.Height+4,8,Art.White,1.4f);
             }
