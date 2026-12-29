@@ -23,7 +23,7 @@ namespace Sight {
         }
         void FooterButton(int id,string label,Color ink,bool active) {
             var r=regions[id];
-            float x=r.X+(id==ShortcutsBtn?21:id==PositionBtn && label!="Position"?19:30),y=r.Y+18;
+            float x=r.X+(id==ShortcutsBtn?21:30),y=r.Y+18;
             if(!Available(id)) ink=Art.Dim;
             a.Box(r.X,r.Y,r.Width,r.Height,9,active?Art.Alpha(Art.Accent,.1f):Art.Mix(Art.Panel,Art.Hover,Highlight(id)));
             a.Frame(r.X,r.Y,r.Width,r.Height,9,active?Art.Accent:Art.Border);
@@ -45,7 +45,7 @@ namespace Sight {
                 a.Label("Hotkeys",r.X+38,y-1,12,ink,true);
                 a.Fit(label,r.X+99,y-1,r.Width-103,11,active?Art.Accent:Art.Secondary);
             } else {
-                float left=id==ShortcutsBtn?42:id==PositionBtn && label!="Position"?36:49;
+                float left=id==ShortcutsBtn?42:49;
                 a.Fit(label,r.X+left,y-1,r.Width-left-6,13,ink);
             }
         }
@@ -53,12 +53,12 @@ namespace Sight {
             bool conflict=shortcuts!=null && (shortcuts.Conflict(0) || shortcuts.Conflict(1) || shortcuts.Conflict(2));
             var p=settings.Active;
             bool moved=p.X!=0 || p.Y!=0;
-            FooterButton(PositionBtn,moved?"X "+p.X+"  Y "+p.Y:"Position",moved?Art.Accent:Art.Text,panel==PanelKind.Position);
+            FooterButton(PositionBtn,"Position",moved?Art.Accent:Art.Text,panel==PanelKind.Position);
             FooterButton(ShortcutsBtn,conflict?"Hotkey in use":settings.Bindings[0]==System.Windows.Forms.Keys.None?
                 "Hotkeys":Shortcuts.Describe(settings.Bindings[0]),conflict?Art.Accent:Art.Text,panel==PanelKind.Shortcuts);
             FooterButton(TrayBtn,"To tray",Art.Text,inTray);
         }
-        void PanelButton(int id,string label,bool accent=false,bool danger=false) {
+        void PanelButton(int id,string label,bool accent=false,bool danger=false,int textOffset=0) {
             var r=regions[id];
             float h=Highlight(id);
             bool on=Available(id);
@@ -66,7 +66,7 @@ namespace Sight {
             var ink=!on?Art.Dim:accent?Art.Background:danger?Art.Rgb(0xff969b):Art.White;
             a.Box(r.X,r.Y,r.Width,r.Height,10,bg);
             if(!accent || !on) a.Frame(r.X,r.Y,r.Width,r.Height,10,Art.Border);
-            a.Label(label,r.X+r.Width/2,r.Y+r.Height/2-1+(pressed==id?1:0),14,ink,true,1);
+            a.Label(label,r.X+r.Width/2+textOffset,r.Y+r.Height/2-1+(pressed==id?1:0),14,ink,true,1);
         }
         void DrawDrawer() {
             float progress=reveal.Get(time);
@@ -196,6 +196,16 @@ namespace Sight {
         }
         void DrawPosition() {
             a.Label("Position",505,111,18,Art.White,true);
+            PanelButton(DragHudBtn,"Drag HUD",textOffset:11);
+            var moveInk=Available(DragHudBtn)?Art.Accent:Art.Dim;
+            foreach(int d in new[]{-1,1}) {
+                a.Line(738,112,738+8*d,112,moveInk);
+                a.Line(738+8*d,112,738+5*d,109,moveInk);
+                a.Line(738+8*d,112,738+5*d,115,moveInk);
+                a.Line(738,112,738,112+8*d,moveInk);
+                a.Line(738,112+8*d,735,112+5*d,moveInk);
+                a.Line(738,112+8*d,741,112+5*d,moveInk);
+            }
             var display=displays.Active;
             var p=settings.Active;
             a.Box(502,148,408,140,12,Art.Panel);
@@ -222,8 +232,8 @@ namespace Sight {
                 if(editingId!=id) a.Label(Offset(i==1)+" px",798,cy-1,14,Art.White,true,1);
             }
             bool clipped=Math.Abs(p.X)>OffsetLimit(false) || Math.Abs(p.Y)>OffsetLimit(true);
-            a.Fit(clipped?"Limited to fit this screen. Saved offsets are unchanged.":"Positive values move right and down. Use arrows for 1 px.",
-                503,438,403,13,clipped?Art.Accent:Art.Secondary);
+            a.Fit(problem?note:clipped?"Limited to fit this screen. Saved offsets are unchanged.":"Drag the HUD on your screen or nudge it with the arrows.",
+                503,438,403,13,clipped || problem?Art.Accent:Art.Secondary);
             a.Label("Saved per profile. Hold Shift to move 10 px.",503,459,13,Art.Secondary);
             PanelButton(DefaultBtn,"Reset to center");PanelButton(DoneBtn,"Done",true);
         }

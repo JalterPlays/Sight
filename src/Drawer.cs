@@ -52,6 +52,7 @@ namespace Sight {
                 Add(XPlus+3*i,872,y,39,40,i==0?"Move right":"Move down");
             }
             for(int i=0;i<3;i++) Add(Bind+i,685,158+65*i,225,44,Shortcuts.Labels[i]+" shortcut");
+            Add(DragHudBtn,708,94,151,36,"Drag HUD");
             Add(TrayOption,502,358,407,43,"Minimize to tray with the minimize button");
             Add(DefaultBtn,502,486,222,42,"Reset to center");
             Add(DoneBtn,736,486,174,42,"Done");
@@ -64,6 +65,7 @@ namespace Sight {
         }
 
         bool DrawerVisible(int id) {
+            if(id==DragHudBtn) return panel==PanelKind.Position;
             if(id==DrawerX) return panel!=PanelKind.Closed;
             if(id==MineTab || id==GalleryTab || id==CreateBtn) return ShowingLibrary;
             if(id>=Card && id<Card+6) {
@@ -85,6 +87,7 @@ namespace Sight {
             if(Full && (id==CreateBtn || id==DuplicateBtn || id==ImportBtn ||
                 (Gallery && id>=Card && id<Card+6))) return false;
             if(id==PromptAccept) return !problem || panel==PanelKind.Copy;
+            if(id==DragHudBtn) return CanPlaceHud;
             if(id==TrayOption) return Native.Windows;
             if(id==XMinus || id==YMinus) return Offset(id==YMinus)>-OffsetLimit(id==YMinus);
             if(id==XPlus || id==YPlus) return Offset(id==YPlus)<OffsetLimit(id==YPlus);
@@ -265,6 +268,7 @@ namespace Sight {
             else if(id==PositionBtn) SetPanel(panel==PanelKind.Position?PanelKind.Closed:PanelKind.Position);
             else if(id==ShortcutsBtn) SetPanel(panel==PanelKind.Shortcuts?PanelKind.Closed:PanelKind.Shortcuts);
             else if(id==TrayBtn) HideToTray();
+            else if(id==DragHudBtn) MoveHud();
             else if(id==DrawerX || id==DoneBtn) SetPanel(PanelKind.Closed);
             else if(id==MineTab || id==PromptCancel) SetPanel(PanelKind.Profiles);
             else if(id==GalleryTab) SetPanel(PanelKind.Presets);

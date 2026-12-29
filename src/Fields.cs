@@ -26,7 +26,7 @@ namespace Sight {
             bool hex=id==Hex;
             bool position=id==XValue || id==YValue;
             field.AccessibleName=ItemLabel(id);
-            field.MaxLength=hex?7:position?4:3;
+            field.MaxLength=hex?7:position?6:3;
             field.CharacterCasing=CharacterCasing.Upper;
             int y=hex?215:position?id==XValue?329:388:279+(id-Slider)*44;
             field.Width=(int)Math.Round((hex?82:position?112:54)*scale);

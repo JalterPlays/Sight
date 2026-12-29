@@ -21,6 +21,7 @@ namespace Sight {
             }
         }
         void ReloadScreens() {
+            if(movingHud!=null) movingHud.Cancel();
             DismissIdentification();
             if(ScreenMenuOpen) screenMenu.Close();
             displays=new DisplaySelection(connectedScreens(),settings.ScreenKey);

@@ -18,7 +18,30 @@ namespace Sight {
         bool Spinner {get{return updateRequest!=null && Motion && WindowState!=FormWindowState.Minimized;}}
         bool CanCancelInHeader {get{return updateRequest!=null && !installCommitted && downloadPercent>=0 && update==null;}}
         int downloadPercent=-1;
-        bool installCommitted, userCancelled;
+        bool installCommitted, userCancelled, launchHandled, checkingOnLaunch;
+        Version updateAvailable;
+        // Start once after the editor is shown. Restoring from the tray and
+        // completing or rolling back an install must not start a second check.
+        internal void OnLaunch(string[] args) {
+            if(launchHandled || closing || IsDisposed) return;
+            launchHandled=true;
+            if(args.Length>0 && (args[0]=="--sight-updated" || args[0]=="--sight-restored" ||
+                args[0]=="--sight-apply")) {
+                Installer.Acknowledge(args,this);
+                return;
+            }
+            BeginUpdateCheck(true);
+        }
+        string AvailableVersion {
+            get {return updateAvailable==null?null:Updates.Display(updateAvailable);}
+        }
+        string UpdateTip {
+            get {
+                if(CanCancelInHeader) return "Cancel this update";
+                if(updateAvailable!=null) return "Install Sight "+AvailableVersion+" and restart";
+                return "Install the latest release and restart Sight if an update is available.";
+            }
+        }
         bool keyVisible=GitHubAccess.Saved;
         Func<UpdateResult,IProgress<int>,CancellationToken,Task<Installer>> prepareUpdate=DownloadAndStage;
 
@@ -53,9 +76,18 @@ namespace Sight {
             CloseUpdatePanel();
         }
 
-        async void BeginUpdateCheck() {
-            if(updateRequest!=null || closing || installCommitted) return;
-            CloseUpdatePanel();
+        async void BeginUpdateCheck(bool onLaunch=false) {
+            if(closing || IsDisposed || installCommitted) return;
+            if(updateRequest!=null) {
+                // An explicit click can use the already-running metadata request.
+                if(!onLaunch && checkingOnLaunch) {
+                    checkingOnLaunch=false;
+                    Animate();
+                }
+                return;
+            }
+            checkingOnLaunch=onLaunch;
+            if(!onLaunch) CloseUpdatePanel();
             userCancelled=false;
             var request=updateRequest=new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var token=request.Token;
@@ -65,7 +97,9 @@ namespace Sight {
             try {
                 response=await Task.Run(()=>checkForUpdates(token),token);
                 token.ThrowIfCancellationRequested();
-                if(response.State==UpdateState.Newer) {
+                if(closing || IsDisposed) return;
+                updateAvailable=response.State==UpdateState.Newer?response.Remote:null;
+                if(response.State==UpdateState.Newer && !checkingOnLaunch) {
                     request.CancelAfter(TimeSpan.FromMinutes(2));
                     downloadPercent=0;
                     ShowUpdate(response);
@@ -99,9 +133,16 @@ namespace Sight {
                 updateRequest=null;
                 downloadPercent=-1;
                 if(installCommitted) Close();
-                else if(!closing) Animate();
+                else if(!closing && !IsDisposed) Animate();
             }
-            if(!closing && !IsDisposed && !userCancelled) ShowUpdate(response);
+            bool silent=checkingOnLaunch;
+            checkingOnLaunch=false;
+            if(closing || IsDisposed || userCancelled) return;
+            if(hovered==CheckId) hint.SetToolTip(this,UpdateTip);
+            UpdateTrayText();
+            AccessibilityNotifyClients(AccessibleEvents.NameChange,ChildIndex(CheckId));
+            // Never open a dialog over someone's work during a launch check.
+            if(!silent) ShowUpdate(response);
         }
         void CloseUpdatePanel() {
             if(update==null) return;
@@ -226,28 +267,37 @@ namespace Sight {
         void DrawUpdateButton() {
             float h=Highlight(CheckId);
             bool busy=updateRequest!=null;
-            Color icon=busy?Art.Accent:Art.Mix(Art.Text,Art.Accent,h);
-            a.Box(496,16,128,36,9,Art.Mix(Art.Panel,Art.Hover,h));
-            a.Frame(496,16,128,36,9,Art.Mix(Art.Border,Art.Dim,.7f*h));
+            bool ready=!busy && updateAvailable!=null;
+            Color icon=ready?Art.Background:busy?Art.Accent:Art.Mix(Art.Text,Art.Accent,h);
+            a.Box(496,16,128,36,9,ready?Art.Mix(Art.Accent,Art.White,.17f*h):Art.Mix(Art.Panel,Art.Hover,h));
+            a.Frame(496,16,128,36,9,ready?Art.Accent:Art.Mix(Art.Border,Art.Dim,.7f*h));
             var state=a.G.Save();
             a.G.TranslateTransform(517,34);
             if(Spinner && !CanCancelInHeader) a.G.RotateTransform((float)(time*.42%360));
-            if(CanCancelInHeader) {
+            if(ready) {
+                a.Line(0,-8,0,3,icon,1.8f);
+                a.Line(-4,-1,0,3,icon,1.8f);a.Line(4,-1,0,3,icon,1.8f);
+                a.Line(-6,7,6,7,icon,1.8f);
+            } else if(CanCancelInHeader) {
                 a.Line(-4,-4,4,4,icon,1.8f);a.Line(-4,4,4,-4,icon,1.8f);
             } else using(var pen=new Pen(icon,1.7f)) {
                 pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
                 a.G.DrawArc(pen,-6,-6,12,12,-37,294);
             }
-            if(!busy) {
+            if(!busy && !ready) {
                 a.Line(5,-8,5,-3,icon,1.6f);
                 a.Line(5,-3,0,-3,icon,1.6f);
             }
             a.G.Restore(state);
             string caption=CanCancelInHeader?"Cancel "+downloadPercent+"%":!busy?"Update Sight":downloadPercent<0?"Checking…":downloadPercent==100?"Verifying…":downloadPercent+"%";
-            a.Label(caption,531,33,13,busy?Art.Accent:Art.White);
+            if(ready) {
+                string version=AvailableVersion;
+                string label=version.Length<=6?"Update "+version:version.Length<=9?"Get "+version:"Update Sight";
+                a.Fit(label,530,33,89,13,Art.Background,true);
+            } else a.Label(checkingOnLaunch?"Update Sight":caption,531,33,13,busy && !checkingOnLaunch?Art.Accent:Art.White);
             if(downloadPercent>=0) a.Box(505,49,110*downloadPercent/100f,2,1,Art.Accent);
             float access=Highlight(AccessId);
-            Color key=busy?Art.Dim:Art.Mix(Art.Text,Art.Accent,access);
+            Color key=busy && !checkingOnLaunch?Art.Dim:Art.Mix(Art.Text,Art.Accent,access);
             a.Box(634,16,36,36,9,Art.Mix(Art.Panel,Art.Hover,access));
             a.Frame(634,16,36,36,9,Art.Mix(Art.Border,Art.Dim,access*.7f));
             if(!keyVisible) {

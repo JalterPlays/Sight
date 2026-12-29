@@ -518,6 +518,9 @@ namespace Sight {
             Application.EnableVisualStyles();
             Console.WriteLine("Editor workspace {0}, maximum window {1}",Screen.PrimaryScreen.WorkingArea,SystemInformation.MaxWindowTrackSize);
             StudioChecks();
+            LaunchChecks(args.Length==1?args[0]:null);
+            PlacementGeometry();
+            WithWindow(w=>w.HudInteraction());
             Console.WriteLine("Profiles, shortcuts, tray and displays passed");
             using(var editor=new Studio(new Settings())) {
                 var area=Screen.PrimaryScreen.WorkingArea;

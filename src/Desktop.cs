@@ -15,6 +15,14 @@ namespace Sight {
         [DllImport("user32.dll")] internal static extern bool SetWindowDisplayAffinity(IntPtr h,uint mode);
         [DllImport("user32.dll")] internal static extern bool GetWindowDisplayAffinity(IntPtr h,out uint mode);
         [DllImport("dwmapi.dll")] internal static extern int DwmSetWindowAttribute(IntPtr h,int attribute,ref int value,int size);
+        const uint ExcludeFromCapture=0x11;
+        internal static bool ExclusionConfirmed(IntPtr handle) {
+            uint mode;
+            return GetWindowDisplayAffinity(handle,out mode) && mode==ExcludeFromCapture;
+        }
+        internal static bool Exclude(IntPtr handle) {
+            return SetWindowDisplayAffinity(handle,ExcludeFromCapture) && ExclusionConfirmed(handle);
+        }
         internal static void InitializeDpi() {
             // Use physical pixels on every display, including mixed-DPI desktops.
             try {
@@ -40,7 +48,6 @@ namespace Sight {
     }
 
     internal sealed class Overlay : Form {
-        const uint ExcludeFromCapture=0x11;
         readonly bool supported=Native.Supported();
         Bitmap mark;
         internal bool Protected {get; private set;}
@@ -67,8 +74,7 @@ namespace Sight {
             Protected=false; base.OnHandleDestroyed(e);
         }
         bool Confirmed() {
-            uint mode;
-            return IsHandleCreated && Native.GetWindowDisplayAffinity(Handle,out mode) && mode==ExcludeFromCapture;
+            return IsHandleCreated && Native.ExclusionConfirmed(Handle);
         }
         internal void RefreshMark(Bitmap image,Settings settings,Rectangle target,bool enabled,bool overEditor) {
             mark=image;
@@ -82,7 +88,7 @@ namespace Sight {
             if(Math.Abs(Opacity-settings.Values[4]*.01)>.0001) Opacity=settings.Values[4]*.01;
             if(!Protected || !Confirmed()) {
                 Hide();
-                Protected=Native.SetWindowDisplayAffinity(Handle,ExcludeFromCapture) && Confirmed();
+                Protected=Native.Exclude(Handle);
             }
             if(!Protected || overEditor) { Hide(); return; }
             if(!Visible) Show();
@@ -101,7 +107,7 @@ namespace Sight {
             Application.SetCompatibleTextRenderingDefault(false);
             if(args.Length>0 && args[0]=="--sight-apply"){Installer.RunWorker(args);return;}
             using(var studio = new Studio(Settings.Load())) {
-                studio.Shown+=(s,e)=>studio.BeginInvoke(new Action(()=>Installer.Acknowledge(args,studio)));
+                studio.Shown+=(s,e)=>studio.BeginInvoke(new Action(()=>studio.OnLaunch(args)));
                 Application.Run(studio);
             }
         }

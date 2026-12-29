@@ -47,6 +47,7 @@ namespace Sight {
                     if(id==ProfilesBtn) return "Profile library and presets. Current profile "+form.settings.Active.Name;
                     if(id>=Bind && id<Bind+3) return "Press to record a new hotkey. Backspace clears it.";
                     if(id==ShortcutsBtn) return "Edit hotkeys and tray preferences.";
+                    if(id==DragHudBtn) return "Drag and release on the selected screen, or use arrows and Enter. Escape cancels.";
                     if(id==PositionBtn) return "Adjust the active profile in pixels.";
                     if(id==ViewUpdate && form.update!=null)
                         return form.updateTitle+". "+form.updateDetail+" "+form.updateHint;

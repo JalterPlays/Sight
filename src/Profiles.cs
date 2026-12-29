@@ -76,7 +76,7 @@ namespace Sight {
     }
 
     internal sealed class Profile {
-        internal const int MaxName=24, OffsetLimit=500;
+        internal const int MaxName=24, OffsetLimit=short.MaxValue;
         internal string Name;
         internal int X,Y;
         internal Look Current;

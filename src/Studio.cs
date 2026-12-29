@@ -248,10 +248,11 @@ namespace Sight {
                 else if(item==OverlayBtn && enabled && !secure) note="Retry Windows capture exclusion";
                 else if(item==ScreenId) note=ScreenDescription;
                 else if(slider) note=Available(item)?"Drag the track, click the value to type, or use the arrow keys.":"This shape does not use "+ItemLabel(item).ToLowerInvariant()+".";
-                else if(item==CheckId) note=CanCancelInHeader?"Cancel this update":"Install the latest release and restart Sight if an update is available.";
+                else if(item==CheckId) note=UpdateTip;
+                else if(item==DragHudBtn) note="Drag on the selected screen. Release to save or press Esc to cancel.";
                 else if(item==ProfilesBtn) note="Profiles and preset gallery (Ctrl + P)";
                 else if(item==ShortcutsBtn) note="Change hotkeys and tray settings";
-                else if(item==PositionBtn) note="Adjust the crosshair position for "+settings.Active.Name;
+                else if(item==PositionBtn) note="Position for "+settings.Active.Name+"   X "+settings.Active.X+"   Y "+settings.Active.Y;
                 else if(item==DismissUpdate && updateRequest!=null) note="Hide progress. You can still cancel from the toolbar.";
                 else if(item==AccessId) note=keyVisible?"Manage private GitHub access":"View releases on GitHub";
                 else if(item==Hex) note="Type a six-digit hex color";
@@ -309,7 +310,10 @@ namespace Sight {
             bool handleClick=id<Slider || id>=Slider+5 || (!sliding && e.X/scale>=848);
             pressed=-1; sliding=false; Capture=false;
             if(handleClick && id>=0 && id==Hit(e.Location)) ActivateItem(id);
-            if(!closing && !IsDisposed) {HoverItem(Hit(e.Location));Invalidate();}
+            if(!closing && !IsDisposed) {
+                HoverItem(Hit(id==DragHudBtn?PointToClient(Cursor.Position):e.Location));
+                Invalidate();
+            }
         }
         protected override void OnMouseWheel(MouseEventArgs e) {
             base.OnMouseWheel(e);
@@ -334,7 +338,7 @@ namespace Sight {
                 if(InputKey(k)) return true;
                 if(k!=Keys.Tab) return base.ProcessCmdKey(ref msg,keyData);
             }
-            if(k==Keys.Escape && updateRequest!=null) {CancelUpdate();return true;}
+            if(k==Keys.Escape && updateRequest!=null && !checkingOnLaunch) {CancelUpdate();return true;}
             if(k==Keys.Escape && update!=null) {CloseUpdatePanel();return true;}
             if(keyData==(Keys.Control|Keys.P) && !PromptOpen) {ActivateItem(ProfilesBtn);return true;}
             if(k==Keys.Escape && panel!=PanelKind.Closed) {
@@ -393,6 +397,12 @@ namespace Sight {
             }
             return base.ProcessCmdKey(ref msg,keyData);
         }
+        bool EditorDragArea(Point pt) {
+            if(Hit(pt)>=0) return false;
+            int x=(int)Math.Floor(pt.X/scale),y=(int)Math.Floor(pt.Y/scale);
+            if(update!=null && updateBounds.Contains(x,y)) return false;
+            return (y>=0 && y<67) || (x>=26 && x<466 && y>=145 && y<488);
+        }
         protected override void WndProc(ref Message m) {
             if(m.Msg==0x312 && ShortcutMessage(m.WParam.ToInt32())) return;
             base.WndProc(ref m);
@@ -400,10 +410,11 @@ namespace Sight {
             if(m.Msg==0x84 && Native.Windows && m.Result==(IntPtr)1) {
                 long packed=m.LParam.ToInt64();
                 Point pt=PointToClient(new Point((short)packed,(short)(packed>>16)));
-                if(pt.Y>=0 && pt.Y<67*scale && Hit(pt)<0) m.Result=(IntPtr)2;
+                if(EditorDragArea(pt)) m.Result=(IntPtr)2; // HTCAPTION lets Windows move and snap the editor.
             }
             const int DisplayChange=0x7e,DeviceChange=0x219,DeviceNodesChanged=7;
             if(m.Msg==DisplayChange || (m.Msg==DeviceChange && m.WParam.ToInt64()==DeviceNodesChanged)) {
+                if(movingHud!=null) movingHud.Cancel();
                 // Let Windows finish its display changes and WinForms invalidate its screen cache.
                 displayChange.Stop();
                 displayChange.Start();
@@ -412,6 +423,7 @@ namespace Sight {
             if(m.Msg==0x1a) {allowMotion=Native.MotionAllowed();Sync(false);Animate();}
         }
         protected override void OnFormClosing(FormClosingEventArgs e) {
+            if(movingHud!=null) movingHud.Cancel();
             EndInput(true);
             base.OnFormClosing(e);
         }

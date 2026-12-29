@@ -12,7 +12,7 @@ namespace Sight {
             MineTab=38, GalleryTab=39, CreateBtn=40, Card=41, PrevPage=47, NextPage=48, RenameBtn=49,
             DuplicateBtn=50, RemoveBtn=51, CopyBtn=52, ImportBtn=53, PromptCancel=54, PromptAccept=55,
             XMinus=56, XValue=57, XPlus=58, YMinus=59, YValue=60, YPlus=61, Bind=62, TrayOption=65,
-            DefaultBtn=66, DoneBtn=67, DismissUpdate=68, ViewUpdate=69, UpdateAction=70, Count=71;
+            DefaultBtn=66, DoneBtn=67, DragHudBtn=68, DismissUpdate=69, ViewUpdate=70, UpdateAction=71, Count=72;
         static readonly string[] sceneNames={"Sunset","Night","Grid"};
         static readonly string[] styleNames={"Cross","Dot","Ring","T shape","Diagonal"};
         static readonly string[] colors={"Spring green","Sky blue","Violet","Pink","Coral","Gold","White"};
@@ -55,7 +55,8 @@ namespace Sight {
             if(!Present(id)) return false;
             if(id>=DrawerX && id<DismissUpdate) return DrawerAvailable(id);
             if(id==CheckId && CanCancelInHeader) return true;
-            if(id==ScreenId || id==CheckId || id==AccessId) return updateRequest==null;
+            if(id==ScreenId || id==CheckId || id==AccessId)
+                return updateRequest==null || (checkingOnLaunch && (id!=AccessId || !keyVisible));
             if(id==TrayBtn) return Native.Windows;
             if(id==OverlayBtn) return Native.Windows;
             if(id==AnimateId) return allowMotion;
@@ -67,6 +68,7 @@ namespace Sight {
         string ItemLabel(int id) {
             if(id>=Slider && id<Slider+5) return settings.Label(id-Slider);
             if(id==CheckId && CanCancelInHeader) return "Cancel update "+downloadPercent+"%";
+            if(id==CheckId && updateRequest==null && updateAvailable!=null) return "Install Sight "+AvailableVersion;
             if(id==CheckId && updateRequest!=null) return downloadPercent<0?"Checking for updates":"Downloading update "+downloadPercent+"%";
             return names[id];
         }
@@ -96,7 +98,9 @@ namespace Sight {
             a.Label("Sight",72,32,25,Art.White,true);
             a.Box(150,22,64,24,7,Art.Panel);
             a.Label("v"+Updates.Display(Updates.Installed),182,33,12,Art.Secondary,true,1);
-            a.Line(233,23,233,45,Art.Border,1);
+            for(int y=28;y<=40;y+=6) {
+                a.Disc(230,y,1.4f,Art.Dim);a.Disc(236,y,1.4f,Art.Dim);
+            }
             DrawScreenButton();
             DrawUpdateButton();
             string state=enabled && !secure && Native.Windows?"Retry":"Overlay";
