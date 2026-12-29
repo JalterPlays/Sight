@@ -2,11 +2,13 @@
 
 Sight is a lightweight crosshair editor for Windows. Choose a cross, dot, ring, T, or diagonal, then adjust its color, dimensions, opacity, and outline. The click-through overlay starts in the center of your chosen screen. Move it anywhere that fits on that display.
 
-**Sight 2.4.0 · Profiles & Personalization** is the test version on this branch. [Sight 2.3.0](https://github.com/JalterPlays/Sight/releases/tag/v2.3.0) remains the public stable release. Build the branch with `Build.cmd` to try the changes.
+**[Download Sight 2.4.0 for Windows](https://github.com/JalterPlays/Sight/raw/refs/tags/v2.4.0/dist/Sight.exe)** · [Release notes](https://github.com/JalterPlays/Sight/releases/tag/v2.4.0) · [SHA-256 checksum](https://raw.githubusercontent.com/JalterPlays/Sight/refs/tags/v2.4.0/dist/SHA256.txt)
+
+Already running 2.2.0 or 2.3.0? Click **Update Sight** in the title bar to install 2.4.0 and restart with your settings.
 
 ![Sight 2.4.0 profile library in preview mode](docs/preview.png)
 
-[Watch the 24-second walkthrough](docs/demo.mp4) · [See the preset gallery](docs/presets.png)
+[Watch the profile walkthrough](docs/demo.mp4) · [See the preset gallery](docs/presets.png) · [Watch Drag HUD](docs/hud.mp4)
 
 ## Profiles and presets
 
@@ -39,9 +41,11 @@ Sight uses the full screen area, including the space occupied by the taskbar. It
 
 ## Download and update
 
-Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges. The stable 2.3.0 build is unsigned. The 2.4.0 local package uses a self-signed project certificate. It does not establish a publicly trusted Windows publisher or guarantee Defender acceptance. Keep Windows security protections enabled and leave any flagged file quarantined pending review.
+Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges.
 
-**Upgrading from 2.1 or earlier?** Close the old copy and replace it with the new download once. Your saved preferences carry over.
+Sight 2.4.0 uses a self-signed project certificate. It does not establish a publicly trusted Windows publisher or guarantee Defender acceptance. Keep Windows security protections enabled and leave any flagged file quarantined pending review.
+
+**Using 2.1 or earlier, or an earlier 2.4.0 test build?** Close Sight and replace the old executable with the download above once. Your saved preferences carry over. The updater only installs higher version numbers.
 
 Starting with 2.2, click **Update Sight** in the title bar. If GitHub has a newer stable release, Sight downloads it, verifies the package, saves your settings, replaces the executable and restarts automatically. It keeps the original filename and folder. No GitHub account, CLI or token is needed for public releases. The arrow beside **Update Sight** opens the release history.
 
