@@ -2,7 +2,7 @@ name: Sight Windows checks
 
 on:
   push:
-    branches: ['feature/sight-2.4.0']
+    branches: ['feature/sight-2.4.1-notifications']
   workflow_dispatch:
 
 permissions:
@@ -25,10 +25,10 @@ jobs:
         run: |
           [Environment]::OSVersion.Version
           $assembly = [Reflection.AssemblyName]::GetAssemblyName("$pwd/Sight.exe")
-          if ($assembly.Name -ne 'Sight' -or $assembly.Version -ne [version]'2.4.0.0') {
+          if ($assembly.Name -ne 'Sight' -or $assembly.Version -ne [version]'2.4.1.0') {
             throw 'Unexpected assembly name or version'
           }
           $assembly.FullName
-      - name: Exercise the editor, tray, displays, settings, and update verification
+      - name: Exercise the editor, tray, displays, settings, and update notices
         shell: cmd
         run: call Build.cmd test

@@ -77,7 +77,7 @@ namespace Sight {
                 bool transitioning=animations.Exists(t=>t.Running(now));
                 if(!Spinner && !transitioning) frames.Stop();
                 if(Spinner && !transitioning && !repaintAfterTransition) {
-                    Invalidate(new Rectangle((int)(505*scale),(int)(22*scale),(int)(25*scale),(int)(25*scale)));
+                    Invalidate(new Rectangle((int)((regions[CheckId].X+6)*scale),(int)(22*scale),(int)(25*scale),(int)(25*scale)));
                 } else Invalidate();
                 repaintAfterTransition=transitioning;
             };
@@ -253,7 +253,6 @@ namespace Sight {
                 else if(item==ProfilesBtn) note="Profiles and preset gallery (Ctrl + P)";
                 else if(item==ShortcutsBtn) note="Change hotkeys and tray settings";
                 else if(item==PositionBtn) note="Position for "+settings.Active.Name+"   X "+settings.Active.X+"   Y "+settings.Active.Y;
-                else if(item==DismissUpdate && updateRequest!=null) note="Hide progress. You can still cancel from the toolbar.";
                 else if(item==AccessId) note=keyVisible?"Manage private GitHub access":"View releases on GitHub";
                 else if(item==Hex) note="Type a six-digit hex color";
                 else if(item==MoreColor) note="Choose a custom color";
@@ -338,7 +337,7 @@ namespace Sight {
                 if(InputKey(k)) return true;
                 if(k!=Keys.Tab) return base.ProcessCmdKey(ref msg,keyData);
             }
-            if(k==Keys.Escape && updateRequest!=null && !checkingOnLaunch) {CancelUpdate();return true;}
+            if(k==Keys.Escape && updateRequest!=null && !checkingOnLaunch) {CancelCheck();return true;}
             if(k==Keys.Escape && update!=null) {CloseUpdatePanel();return true;}
             if(keyData==(Keys.Control|Keys.P) && !PromptOpen) {ActivateItem(ProfilesBtn);return true;}
             if(k==Keys.Escape && panel!=PanelKind.Closed) {
@@ -433,7 +432,7 @@ namespace Sight {
             frames.Stop();
             DisposeDesktop();
             if(layer!=null) layer.Hide();
-            if(Native.Windows && !installCommitted && !settings.Save() && e.CloseReason==CloseReason.UserClosing)
+            if(Native.Windows && !settings.Save() && e.CloseReason==CloseReason.UserClosing)
                 MessageBox.Show("Windows could not save these preferences.","Sight");
             base.OnFormClosed(e);
         }

@@ -11,7 +11,7 @@ namespace Sight {
         readonly Timer saveDelay=new Timer {Interval=550};
         bool saveFailed;
         void ScheduleSave() {
-            if(!Native.Windows || closing || !shown || installCommitted) return;
+            if(!Native.Windows || closing || !shown) return;
             saveDelay.Stop();
             saveDelay.Start();
         }
@@ -22,7 +22,7 @@ namespace Sight {
             if(!Native.Windows) return;
             saveDelay.Tick+=(sender,e)=>{
                 saveDelay.Stop();
-                if(closing || installCommitted) return;
+                if(closing) return;
                 saveFailed=!settings.Save();
                 Invalidate();
             };
@@ -33,6 +33,7 @@ namespace Sight {
             BuildTrayMenu();
             trayMenu.Opening+=(sender,e)=>{BuildTrayMenu();e.Cancel=false;};
             tray=new NotifyIcon {Icon=Icon,Text="Sight",ContextMenuStrip=trayMenu};
+            tray.BalloonTipClicked+=(s,e)=>ShowTrayNotice();
             tray.MouseClick+=(sender,e)=>{if(e.Button==MouseButtons.Left) RestoreEditor();};
         }
         void UpdateTrayText() {
@@ -40,6 +41,23 @@ namespace Sight {
             string status=!enabled?"Off":!secure?"Blocked":displays.Active==null?"On":displays.Active.Name;
             tray.Text=updateAvailable==null?"Sight  ·  "+settings.Active.Name+"  ·  "+status:
                 "Sight "+AvailableVersion+" available  ·  "+status;
+        }
+        Action<NotifyIcon,string> showTrayTip=(icon,version)=>{
+            if(Native.Windows) icon.ShowBalloonTip(5000,"Sight "+version+" is available",
+                "Click to see release details.",ToolTipIcon.Info);
+        };
+        void NotifyTray() {
+            if(tray==null || !tray.Visible) return;
+            try {
+                showTrayTip(tray,AvailableVersion);
+            } catch(System.ComponentModel.Win32Exception) {
+                // The tray menu still shows the update if the shell is unavailable.
+            }
+        }
+        void ShowTrayNotice() {
+            if(closing || updateAvailable==null) return;
+            RestoreEditor();
+            ShowUpdate(updateAvailable);
         }
         void BuildTrayMenu() {
             while(trayMenu.Items.Count>0) {
@@ -63,11 +81,8 @@ namespace Sight {
             trayMenu.Items.Add("Next profile",null,(s,e)=>CycleProfile(1));
             var drag=trayMenu.Items.Add("Drag HUD",null,(s,e)=>BeginInvoke(new Action(MoveHud)));
             drag.Enabled=CanPlaceHud;
-            if(updateAvailable!=null && updateRequest==null)
-                trayMenu.Items.Add("Install Sight "+AvailableVersion,null,(s,e)=>{
-                    RestoreEditor();
-                    ActivateItem(CheckId);
-                });
+            if(updateAvailable!=null)
+                trayMenu.Items.Add("Sight "+AvailableVersion+" available",null,(s,e)=>ShowTrayNotice());
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add("Exit Sight",null,(s,e)=>Close());
         }

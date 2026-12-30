@@ -105,7 +105,7 @@ namespace Sight {
             if(Native.Windows) Native.InitializeDpi();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            if(args.Length>0 && args[0]=="--sight-apply"){Installer.RunWorker(args);return;}
+            if(args.Length>0 && args[0]=="--sight-apply") return;
             using(var studio = new Studio(Settings.Load())) {
                 studio.Shown+=(s,e)=>studio.BeginInvoke(new Action(()=>studio.OnLaunch(args)));
                 Application.Run(studio);

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 namespace Sight {
     // This public key ships with the installed app. GitHub supplies the
     // release and its SHA-256 checksum, but cannot supply a new trust key.
+    // Compatibility check for maintainers who sign releases for 2.4.0 clients.
     internal static class UpdateTrust {
         static readonly string publicKey=ReadKey();
         static string ReadKey() {
@@ -26,10 +27,6 @@ namespace Sight {
                         HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
                 }
             } catch(FormatException) {return false;} catch(CryptographicException) {return false;}
-        }
-        internal static void VerifyFile(string path,string signature) {
-            if(new FileInfo(path).Length>32*1024*1024 || !Verify(File.ReadAllBytes(path),signature))
-                throw new UpdateError(UpdateState.Signature);
         }
     }
 }

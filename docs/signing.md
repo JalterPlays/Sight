@@ -1,6 +1,8 @@
 # Sight signing and release verification
 
-Sight uses two independent checks. Windows can read the Authenticode signature in the executable. Sight’s updater also verifies a detached RSA-3072 PKCS#1 v1.5 signature with SHA-256 over the entire final file. The update public key lives in [assets/updates.xml](../assets/updates.xml). The updater never downloads a new trust key from the release page.
+Sight 2.4.1 only checks release metadata and notifies the user. It never downloads a package. Keep signing published packages for users who verify downloads manually and for the 2.4.0 client, which still has an installer.
+
+Windows can read an Authenticode signature in the executable. The 2.4.0 installer also verifies a detached RSA-3072 PKCS#1 v1.5 signature with SHA-256 over the final executable. The corresponding public key lives in [assets/updates.xml](../assets/updates.xml).
 
 A self-signed Windows certificate does not establish a publicly verified publisher. Do not install a project certificate into a system trust store to suppress a warning. If Microsoft Defender blocks an executable, leave it quarantined and submit the exact flagged file to [Microsoft for review](https://www.microsoft.com/en-us/wdsi/filesubmission).
 
@@ -14,7 +16,7 @@ Get-FileHash C:\SightBuilds\2.4.0\Sight.exe -Algorithm SHA256
 Get-AuthenticodeSignature C:\SightBuilds\2.4.0\Sight.exe | Format-List Status,StatusMessage,SignerCertificate
 ```
 
-The first command checks the embedded update public key against the file’s detached signature, recalculates its checksum and checks the release metadata. A Windows trust warning is expected for a self-signed certificate. Each app download remains a single portable EXE.
+The first command checks the file’s detached signature against the project’s update public key, recalculates its checksum and checks the release metadata. A Windows trust warning is expected for a self-signed certificate. Each app download remains a single portable EXE.
 
 ## Package a new version
 

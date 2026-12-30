@@ -180,8 +180,7 @@ namespace Sight {
     internal sealed partial class Studio {
         HudGrip movingHud;
         bool CanPlaceHud {
-            get {return movingHud==null && !pickerOpen && !closing && !installCommitted &&
-                (updateRequest==null || checkingOnLaunch) && displays.Active!=null;}
+            get {return movingHud==null && !pickerOpen && !closing && displays.Active!=null;}
         }
         void MoveHud() {
             if(!CanPlaceHud) return;

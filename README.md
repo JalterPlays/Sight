@@ -2,11 +2,11 @@
 
 Sight is a lightweight crosshair editor for Windows. Choose a cross, dot, ring, T, or diagonal, then adjust its color, dimensions, opacity, and outline. The click-through overlay starts in the center of your chosen screen. Move it anywhere that fits on that display.
 
-**[Download Sight 2.4.0 for Windows](https://github.com/JalterPlays/Sight/raw/refs/tags/v2.4.0/dist/Sight.exe)** · [Release notes](https://github.com/JalterPlays/Sight/releases/tag/v2.4.0) · [SHA-256 checksum](https://raw.githubusercontent.com/JalterPlays/Sight/refs/tags/v2.4.0/dist/SHA256.txt)
+**Sight 2.4.1 is a test build with update notifications only.** It checks for newer releases at launch or when you click **Check for updates**. Sight never downloads or installs an update, opens a browser or restarts as part of a check.
 
-Already running 2.2.0 or 2.3.0? Click **Update Sight** in the title bar to install 2.4.0 and restart with your settings.
+Run [Build.cmd](Build.cmd) on Windows to try this branch. [Sight 2.4.0](https://github.com/JalterPlays/Sight/releases/tag/v2.4.0) remains the published stable release and still uses the previous installer.
 
-![Sight 2.4.0 profile library in preview mode](docs/preview.png)
+![Example notification in the 2.4.1 test build using a simulated newer release](docs/update-example.png)
 
 [Watch the profile walkthrough](docs/demo.mp4) · [See the preset gallery](docs/presets.png) · [Watch Drag HUD](docs/hud.mp4)
 
@@ -31,7 +31,7 @@ Open **Profiles** above the preview or press **Ctrl + P**. Sight keeps up to 32 
 
 ## Choose the crosshair screen
 
-Open **Screen 1** (or the current screen number) in the title bar, beside **Update Sight**. Use **Identify screens** to briefly show a numbered label on each display. Choose a monitor by number, resolution and position. The crosshair moves immediately. You can keep the editor open on a different monitor.
+Open **Screen 1** (or the current screen number) in the title bar, beside **Check for updates**. Use **Identify screens** to briefly show a numbered label on each display. Choose a monitor by number, resolution and position. The crosshair moves immediately. You can keep the editor open on a different monitor.
 
 - **Follow primary** is the default. Sight follows changes to the primary display in Windows. The button shows **Auto**.
 - Choose a numbered screen to keep using that display even when another one becomes primary. Sight remembers the selection when you close the editor.
@@ -39,29 +39,24 @@ Open **Screen 1** (or the current screen number) in the title bar, beside **Upda
 
 Sight uses the full screen area, including the space occupied by the taskbar. It remembers the Windows monitor interface when available and falls back to the display device name for virtual or remote screens. If Windows assigns a different identity after a port or driver change, select the screen again. To choose between mirrored screens, first switch Windows to **Extend** with **Win + P**.
 
-## Download and update
+## Update notifications
 
-Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Save the executable to a folder that you can write to and open it. Sight runs without administrator privileges.
+- On a normal launch, Sight checks the [latest stable release](https://github.com/JalterPlays/Sight/releases/latest) once. If there is a newer version, a notice shows both versions. If you are already editing a profile or moving the HUD, an orange badge lets you finish without interruption. If Sight is in the tray, it requests a Windows notification and shows the new version in the tray menu.
+- Choose **View release** to open that release on GitHub, or **Dismiss** to leave the badge in the title bar. **Esc** also dismisses the notice. Opening GitHub is optional.
+- Choose **Check for updates** to check again. Manual checks also tell you when you are current or offline. Startup stays quiet in either case. Neither check fetches executables or runs an installer.
+- Sight compares version numbers, ignores drafts and prereleases, and opens only release pages for JalterPlays/Sight. No GitHub account, token or CLI is needed for public releases.
 
-Sight 2.4.0 uses a self-signed project certificate. It does not establish a publicly trusted Windows publisher or guarantee Defender acceptance. Keep Windows security protections enabled and leave any flagged file quarantined pending review.
+## Running this build
 
-**Using 2.1 or earlier, or an earlier 2.4.0 test build?** Close Sight and replace the old executable with the download above once. Your saved preferences carry over. The updater only installs higher version numbers.
+Use Windows 10 version 2004 (build 19041) or later, or Windows 11, with .NET Framework 4.8. Close any earlier copy of Sight and open the new executable. Your saved settings carry over. Check the title bar for **v2.4.1**. Switching from 2.1 requires a one-time manual replacement because that version only links to GitHub releases.
 
-Starting with 2.2, click **Update Sight** in the title bar. If GitHub has a newer stable release, Sight downloads it, verifies the package, saves your settings, replaces the executable and restarts automatically. It keeps the original filename and folder. No GitHub account, CLI or token is needed for public releases. The arrow beside **Update Sight** opens the release history.
-
-- Starting with 2.4.0, Sight checks GitHub in the background once per normal launch. If it finds a newer stable package, the update button turns orange and the tray menu offers the new version. If you’re up to date or offline, the editor stays quiet. Restoring from the tray and restarting after an update or rollback skip the check.
-- Download and installation start only when you select **Update** in the editor or the install command in the tray. You can also click **Update Sight** at any time to check manually. Use **Cancel** or **Esc** during a download to stop it. If you dismiss the popup, the toolbar still shows **Cancel** and the transfer percentage.
-- Sight accepts a single verified `Sight.exe` from the latest stable release of `JalterPlays/Sight`. It checks the file size, SHA-256 digest, assembly name and version. It ignores drafts, prereleases and unbuilt changes on `main`.
-- A temporary copy of the current app waits for Sight to exit and replaces the original file with a backup. If the new version fails to launch or exits before the editor opens, the helper attempts to restore and reopen the previous version. If startup stalls, the backup stays in the adjacent `Sight-update-…` folder as `previous.bin`.
-- If the folder is read-only, move the executable to a writable folder. If verification fails, keep the installed copy and check the [release page](https://github.com/JalterPlays/Sight/releases).
-
-Sight 2.4.0 and later require a separate RSA-SHA256 signature over the exact executable using a public key embedded in the installed app. This is independent of the Windows publisher certificate. Earlier updaters can only check the original GitHub metadata, file hash and assembly identity on the first upgrade. [Signing and release instructions](docs/signing.md) explain how to verify a package and prepare a future release.
+Local project packages may use a self-signed certificate. It does not establish a publicly trusted Windows publisher or guarantee Defender acceptance. Keep Windows security protections enabled and leave flagged files quarantined pending review. See the [signing guide](docs/signing.md) for package verification and compatibility with older clients.
 
 ### Optional private access
 
 If the repository becomes private, choose **Connect** when prompted. Create a fine-grained GitHub token restricted to this repository with read-only **Contents** access. Enter it only in the masked local dialog. **Remember for my Windows account** saves an encrypted copy using Windows DPAPI. Leave the box unchecked for this session only. Use the key icon to change or forget the token.
 
-An optional `SIGHT_GITHUB_TOKEN` process environment variable can also supply access. Sight tries anonymous access first. It never forwards a token to a redirected asset host. Do not share a token in issues, chat or source files.
+An optional `SIGHT_GITHUB_TOKEN` process environment variable can also supply access. Sight tries anonymous access first. The release check does not follow redirects. Do not share a token in issues, chat or source files.
 
 ## Customize your crosshair
 
@@ -104,7 +99,7 @@ Clone the repository or extract a source ZIP. In the project folder, run these c
 .\Sight.exe
 ```
 
-The build uses the Windows .NET Framework C# compiler and embeds the artwork. The [automated checks](tests/) use simulated displays and GitHub responses, temporary files and local graphics. They cover HUD dragging and cancellation, screen selection and reconnection, startup checks, release selection, anonymous access, redirect handling, package integrity, backup and restore, crosshair geometry, animation and layout. Additional interactive checks run on a Linux virtual display under Mono.
+The build uses the Windows .NET Framework C# compiler and embeds the artwork. The [automated checks](tests/) use simulated displays and GitHub responses, temporary files and local graphics. They cover HUD dragging and cancellation, screen selection and reconnection, launch and manual notifications, tray notices, release selection, anonymous access, redirect rejection, signature compatibility, crosshair geometry, animation and layout. Additional interactive checks run on a Linux virtual display under Mono.
 
 For a physical Windows display test, put two monitors in extended mode with different scaling. Position the second to the left or above the first. Select it in Sight and check the center while the editor is on the other display. Try **Drag HUD** from both the editor and the tray. Confirm that clicks pass through to the underlying app after a drop. Disconnect and reconnect the screen, then restart Sight and check the saved choice and offsets. Repeat the Snipping Tool check on the selected screen.
 

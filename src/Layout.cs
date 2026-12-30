@@ -37,7 +37,7 @@ namespace Sight {
             for(int i=0;i<5;i++) Add(Slider+i,492,258+i*44,428,42,Settings.Names[i]);
             Add(OutlineId,493,510,180,44,"Black outline");
             Add(AnimateId,724,510,196,44,"Animations");
-            Add(CheckId,496,16,128,36,"Update Sight");
+            Add(CheckId,478,16,146,36,"Check for updates");
             Add(AccessId,634,16,36,36,keyVisible?"GitHub access":"Release history");
             DrawerLayout();
             Add(DismissUpdate,625,87,32,32,"Dismiss update information");
@@ -54,9 +54,8 @@ namespace Sight {
         bool Available(int id) {
             if(!Present(id)) return false;
             if(id>=DrawerX && id<DismissUpdate) return DrawerAvailable(id);
-            if(id==CheckId && CanCancelInHeader) return true;
-            if(id==ScreenId || id==CheckId || id==AccessId)
-                return updateRequest==null || (checkingOnLaunch && (id!=AccessId || !keyVisible));
+            if(id==CheckId) return updateRequest==null || checkingOnLaunch;
+            if(id==AccessId && keyVisible) return updateRequest==null;
             if(id==TrayBtn) return Native.Windows;
             if(id==OverlayBtn) return Native.Windows;
             if(id==AnimateId) return allowMotion;
@@ -67,9 +66,8 @@ namespace Sight {
         }
         string ItemLabel(int id) {
             if(id>=Slider && id<Slider+5) return settings.Label(id-Slider);
-            if(id==CheckId && CanCancelInHeader) return "Cancel update "+downloadPercent+"%";
-            if(id==CheckId && updateRequest==null && updateAvailable!=null) return "Install Sight "+AvailableVersion;
-            if(id==CheckId && updateRequest!=null) return downloadPercent<0?"Checking for updates":"Downloading update "+downloadPercent+"%";
+            if(id==CheckId && updateRequest!=null) return "Checking for updates";
+            if(id==CheckId && updateAvailable!=null) return "Sight "+AvailableVersion+" available. Check again";
             return names[id];
         }
         bool Selected(int id) {
@@ -274,7 +272,7 @@ namespace Sight {
         protected override void OnPaint(PaintEventArgs e) {
             if(a==null) return;
             if(Spinner && e.ClipRectangle.Bottom<57*scale && e.ClipRectangle.Top>10*scale &&
-                e.ClipRectangle.Left>497*scale && e.ClipRectangle.Right<669*scale) {
+                e.ClipRectangle.Left>regions[CheckId].Left*scale && e.ClipRectangle.Right<669*scale) {
                 // Avoid repainting the scene at every frame of a network wait.
                 var state=e.Graphics.Save();
                 time=clock();

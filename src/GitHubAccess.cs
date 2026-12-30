@@ -93,7 +93,7 @@ namespace Sight {
             string face=Native.Windows?"Segoe UI":"Open Sans";
             Font=new Font(face,Px(14),FontStyle.Regular,GraphicsUnit.Pixel);
             var title=new Label{ForeColor=Art.White,Font=new Font(face,Px(19),FontStyle.Bold,GraphicsUnit.Pixel)};
-            Put(title,24,18,430,33,"Private updates");
+            Put(title,24,18,430,33,"Private release checks");
             Put(new Label(),24,59,438,50,"Use a fine-grained GitHub token limited to JalterPlays/Sight with read-only Contents access.");
             var link=new LinkLabel{LinkColor=Art.Accent,ActiveLinkColor=Art.White};
             Put(link,24,108,435,28,"Create a token on GitHub");
@@ -119,7 +119,7 @@ namespace Sight {
             var cancel=new Button{DialogResult=DialogResult.Cancel};
             Style(cancel,false);
             Put(cancel,176,304,102,39,"Cancel");
-            Put(save,289,304,169,39,"Connect && update");
+            Put(save,289,304,169,39,"Connect && check");
             entry.Enabled=save.Enabled=!supplied;
             CancelButton=cancel;AcceptButton=save;
             forget.Click+=(s,e)=>Store(null);

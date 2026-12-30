@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Text;
-using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -133,24 +132,9 @@ namespace Sight {
             Check(!UpdateTrust.Verify(payload,new string('A',512)) &&
                 !UpdateTrust.Verify(payload,null) && !UpdateTrust.Verify(payload,new string('?',512)) &&
                 !UpdateTrust.Verify(new byte[]{0,1,2},Fixture),"Reject missing, corrupt or mismatched signatures");
-            foreach(var bad in new[]{"",SignedNote+"\\n"+SignedNote,SignedNote.Replace("v1","v4"),"something "+SignedNote}){
-                string json="{\"tag_name\":\"v9.0.0\",\"draft\":false,\"prerelease\":false,\"body\":\""+bad+
-                    "\",\"assets\":["+Package()+"]}";
-                Check(Updates.ParseRelease(Encoding.UTF8.GetBytes(json),Updates.Installed).State==UpdateState.Signature,
-                    "Reject invalid release signatures before downloading");
-            }
-            string forged="edited";
-            var plan=Release("v9.0.0",Package("sha256:"+Installer.Digest(Encoding.UTF8.GetBytes(forged))));
-            using(var http=new System.Net.Http.HttpClient(new GitHubStub(req=>Reply(200,forged)))) {
-                try {
-                    Updates.Download(http,null,plan,null,CancellationToken.None).GetAwaiter().GetResult();
-                    Check(false,"Checksum replacement must not bypass signing");
-                } catch(UpdateError e) {Check(e.Kind==UpdateState.Signature,"Reject a substituted file and checksum");}
-            }
-            try {
-                Installer.Prepare(payload,new Version(99,0,0,0),null,CancellationToken.None);
-                Check(false,"Never stage unsigned bytes");
-            } catch(UpdateError e) {Check(e.Kind==UpdateState.Signature,"Installer also checks signatures");}
+            Check(UpdateTrust.Signature(SignedNote)==Fixture,"Older clients can read the package signature");
+            foreach(var bad in new[]{"",SignedNote+"\n"+SignedNote,SignedNote.Replace("v1","v4"),"something "+SignedNote})
+                Check(UpdateTrust.Signature(bad)==null,"Legacy clients reject malformed signature records");
         }
 
         static string TemporarySettings() {return @"Software\SightTests-"+Guid.NewGuid().ToString("N");}

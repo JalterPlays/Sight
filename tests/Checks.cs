@@ -184,64 +184,9 @@ namespace Sight {
             }
         }
         static string SignedNote {get{return "<!-- sight-sign-v1 "+Fixture+" -->";}}
-        static string Package(string digest=null) {
-            return "{\"name\":\"Sight.exe\",\"id\":125,\"state\":\"uploaded\",\"size\":6,\"digest\":\""+
-                (digest??"sha256:"+Installer.Digest(Encoding.UTF8.GetBytes(Payload)))+
-                "\",\"browser_download_url\":\"https://example.com/ignore\"}";
-        }
-        static UpdateResult Release(string version,string assets=null) {
-            string json="{\"tag_name\":\""+version+"\",\"draft\":false,\"prerelease\":false,\"assets\":["+
-                (assets??Package())+"],\"body\":\""+SignedNote+"\",\"html_url\":\"https://example.org/\"}";
+        static UpdateResult Release(string version) {
+            string json="{\"tag_name\":\""+version+"\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://example.org/\"}";
             return Updates.ParseRelease(Encoding.UTF8.GetBytes(json),new Version(2,2,0,0));
-        }
-        static void CheckDownload(UpdateResult plan,string payload,string redirect,bool expectSuccess,string checksum=null) {
-            int requests=0;
-            using(var http=new HttpClient(new GitHubStub(req=>{
-                requests++;
-                var uri=req.RequestUri;
-                Check(req.Method==HttpMethod.Get && uri.Scheme=="https","HTTPS GET only");
-                if(uri.Host=="api.github.com"){
-                    Check(req.Headers.Authorization.Parameter=="test-value","Credential used on GitHub API only");
-                    if(uri.AbsolutePath.EndsWith("/assets/126")) return Reply(200,checksum);
-                    Check(uri.AbsolutePath=="/repos/JalterPlays/Sight/releases/assets/125","Build URL from asset ID");
-                    if(redirect!=null){
-                        var reply=Reply(302);
-                        reply.Headers.Location=new Uri(redirect);
-                        return reply;
-                    }
-                } else {
-                    Check(req.Headers.Authorization==null,"Never forward the token to the download host");
-                    Check(Updates.AllowedRedirect(uri),"Refuse unsafe host before contacting it");
-                }
-                return Reply(200,payload);
-            }))) {
-                try {
-                    var data=Updates.Download(http,"test-value",plan,null,CancellationToken.None).GetAwaiter().GetResult();
-                    Check(expectSuccess && Encoding.UTF8.GetString(data)==Payload,"Accept only verified bytes");
-                    Check(requests==1+(checksum==null?0:1)+(redirect==null?0:1),"Expected asset requests");
-                } catch(UpdateError error) {
-                    Check(!expectSuccess && error.Kind==UpdateState.Integrity,"Reject incorrect download");
-                }
-            }
-        }
-        static void TaggedChecks() {
-            var digest=Installer.Digest(Encoding.UTF8.GetBytes(Payload));
-            string marker="<!-- sight-dist-v1 6 "+digest+" -->";
-            string json="{\"tag_name\":\"v2.8.0\",\"draft\":false,\"prerelease\":false,\"assets\":[],\"body\":\"Release notes\\r\\n"+marker+"\\r\\n"+SignedNote+"\\r\\n\"}";
-            var plan=Updates.ParseRelease(Encoding.UTF8.GetBytes(json),new Version(2,2,0,0));
-            Check(plan.State==UpdateState.Newer && plan.Package.DistTag=="v2.8.0","Tagged release metadata");
-            using(var http=new HttpClient(new GitHubStub(req=>{
-                Check(req.RequestUri.AbsoluteUri=="https://api.github.com/repos/JalterPlays/Sight/contents/dist/Sight.exe?ref=v2.8.0",
-                    "Fetch only Sight.exe from the selected tag");
-                Check(req.Headers.Authorization==null && req.Headers.Accept.ToString()=="application/vnd.github.raw+json","Public tagged file");
-                return Reply(200,Payload);
-            }))) {
-                Check(Encoding.UTF8.GetString(Updates.Download(http,null,plan,null,CancellationToken.None).GetAwaiter().GetResult())==Payload,
-                    "Verify the tagged executable");
-            }
-            foreach(string bad in new[]{marker+"\\n"+marker,marker.Replace(digest,"bad"),marker.Replace(" 6 "," 99000000 "),marker.Replace(" 6 "," https://example.org/ ")})
-                Check(Updates.ParseRelease(Encoding.UTF8.GetBytes(json.Replace(marker,bad)),new Version(2,2,0,0)).State!=UpdateState.Newer,
-                      "Reject invalid static package metadata");
         }
         static void AnonymousChecks() {
             int attempts=0;
@@ -252,7 +197,7 @@ namespace Sight {
             }))) {
                 var result=Updates.Lookup(client,()=>{throw new Exception("Public check read a secret");},
                     new Version(2,2,0,0),CancellationToken.None).GetAwaiter().GetResult();
-                Check(!result.RequiresToken && result.State==UpdateState.Current && attempts==1,"Anonymous public release");
+                Check(result.State==UpdateState.Current && attempts==1,"Anonymous public release");
             }
             int reads=0;
             using(var client=new HttpClient(new GitHubStub(req=>{
@@ -262,63 +207,34 @@ namespace Sight {
             }))) {
                 var result=Updates.Lookup(client,()=>{reads++;return "test-value";},new Version(2,2,0,0),
                     CancellationToken.None).GetAwaiter().GetResult();
-                Check(result.RequiresToken && reads==1 && result.State==UpdateState.Current,"Optional private fallback");
-            }
-            var plan=Release("v2.10.0");
-            using(var client=new HttpClient(new GitHubStub(req=>{
-                Check(req.Headers.Authorization==null,"Anonymous public download");
-                return Reply(200,Payload);
-            }))) {
-                var data=Updates.Download(client,null,plan,null,CancellationToken.None).GetAwaiter().GetResult();
-                Check(Encoding.UTF8.GetString(data)==Payload,"Public asset retrieved without credentials");
+                Check(reads==1 && result.State==UpdateState.Current,"Optional private fallback");
             }
         }
-        static void InstallerChecks() {
-            string root=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"Sight test "+Guid.NewGuid().ToString("N"));
-            System.IO.Directory.CreateDirectory(root);
-            string current=System.IO.Path.Combine(root,"My Sight.exe");
-            string source=System.IO.Path.Combine(root,"Sight.exe");
-            // Generate an inert metadata fixture. This test never starts a downloaded file.
-            var version=new Version(65534,0,0,0);
-            var name=new System.Reflection.AssemblyName("Sight"){Version=version};
-            var assembly=AppDomain.CurrentDomain.DefineDynamicAssembly(name,System.Reflection.Emit.AssemblyBuilderAccess.Save,root);
-            assembly.DefineDynamicModule("Sight","Sight.exe");
-            assembly.Save("Sight.exe");
-            byte[] valid=System.IO.File.ReadAllBytes(source);
-            byte[] original=Encoding.ASCII.GetBytes("previous copy");
-            System.IO.File.WriteAllBytes(current,original);
-            string previous=Installer.Digest(original), expected=Installer.Digest(valid);
-            try {
-                foreach(byte[] invalid in new[]{original,System.IO.File.ReadAllBytes(typeof(Studio).Assembly.Location)}) {
-                    try {Installer.Stage(current,invalid,version);Check(false,"Invalid metadata accepted");}
-                    catch(UpdateError error){Check(error.Kind==UpdateState.Integrity,"Reject malformed or unrelated assembly");}
+        static void MetadataOnlyChecks() {
+            foreach(var extra in new[]{"",",\"assets\":[]",
+                ",\"body\":\"Release notes\",\"assets\":[{\"name\":\"Sight.exe\",\"browser_download_url\":\"https://example.org/app.exe\"}]"}) {
+                int requests=0;
+                using(var http=new HttpClient(new GitHubStub(req=>{
+                    requests++;
+                    Check(req.Method==HttpMethod.Get && req.RequestUri.AbsoluteUri==
+                        "https://api.github.com/repos/JalterPlays/Sight/releases/latest" &&
+                        req.Headers.Authorization==null && req.Headers.Accept.ToString()=="application/vnd.github+json",
+                        "Only request release metadata, even with executable attachments");
+                    return Reply(200,"{\"tag_name\":\"v9.1.0\",\"draft\":false,\"prerelease\":false"+extra+"}");
+                }))) {
+                    var response=Updates.Lookup(http,()=>null,Updates.Installed,CancellationToken.None).GetAwaiter().GetResult();
+                    Check(response.State==UpdateState.Newer && requests==1 &&
+                        response.Page==Updates.Project+"/releases/tag/v9.1.0","A notice requires no asset requests");
                 }
-                try {Installer.Stage(current,valid,Updates.Installed);Check(false,"Reinstall accepted");}
-                catch(UpdateError e){Check(e.Kind==UpdateState.Integrity,"Do not replace current version");}
-                Check(Installer.HashFile(current)==previous,"Rejected files leave current application intact");
-                var stage=Installer.Stage(current,valid,version);
-                try {
-                    System.IO.File.AppendAllText(stage.Candidate,"changed");
-                    try {stage.Swap(expected,version);Check(false,"Changed payload accepted");}
-                    catch(UpdateError error){Check(error.Kind==UpdateState.Integrity,"Verify again after staging");}
-                    Check(Installer.HashFile(current)==previous,"Do not replace on tampering");
-                    System.IO.File.WriteAllBytes(stage.Candidate,valid);
-                    stage.Swap(expected,version);
-                    Check(Installer.HashFile(current)==expected && Installer.HashFile(stage.Backup)==previous,"Atomic file replacement with backup");
-                    stage.Restore(expected);
-                    Check(Installer.HashFile(current)==previous && !System.IO.File.Exists(stage.Backup),"Restore previous version");
-                } finally {stage.Clean();}
-                Check(!System.IO.Directory.Exists(stage.Folder),"Clean up the staging folder");
-            } finally {
-                System.IO.File.Delete(source);
-                System.IO.File.Delete(current);
-                System.IO.Directory.Delete(root,false);
+            }
+            using(var http=new HttpClient(new GitHubStub(req=>Reply(200,new string('x',1024*1024+1))))) {
+                var large=Updates.Check(http,null,Updates.Installed,CancellationToken.None).GetAwaiter().GetResult();
+                Check(large.State==UpdateState.Invalid,"Limit the size of release metadata");
             }
         }
         static void UpdateChecks() {
             AnonymousChecks();
-            TaggedChecks();
-            InstallerChecks();
+            MetadataOnlyChecks();
             using(var cancelled=new CancellationTokenSource()){
                 cancelled.Cancel();
                 try { Updates.CheckAsync(cancelled.Token).GetAwaiter().GetResult();Check(false,"Cancelled request started"); }
@@ -349,26 +265,6 @@ namespace Sight {
             Check(Lookup(302).State==UpdateState.Offline,"Reject metadata redirects");
             Check(!GitHubAccess.Valid("plain password") && !GitHubAccess.Valid("") &&
                 GitHubAccess.Valid("github_pat_"+new string('x',32)),"Fine-grained token input");
-            foreach(string bad in new[]{"",Package(""),Package().Replace("125","0"),Package().Replace("Sight.exe","Sight.zip"),
-                Package().Replace("uploaded","new"),Package().Replace("size\":6","size\":67108864")})
-                Check(Release("v3.0",bad).State==UpdateState.MissingPackage,"Require one complete, verifiable executable");
-            Check(Release("v3.0",Package()+","+Package()).State==UpdateState.Invalid,"Duplicate executable");
-            Check(Release("v3.0",Package("sha256:bad")).State==UpdateState.Invalid,"Malformed hash");
-            CheckDownload(next,Payload,null,true);
-            CheckDownload(next,Payload,"https://release-assets.githubusercontent.com/github-production-release-asset/file?sig=opaque",true);
-            CheckDownload(next,"edited",null,false);
-            CheckDownload(next,"short",null,false);
-            CheckDownload(next,"oversize",null,false);
-            foreach(string bad in new[]{"http://release-assets.githubusercontent.com/file","https://example.org/file",
-                "https://objects.githubusercontent.com.evil.test/file","https://objects.githubusercontent.com:444/file",
-                "https://user@objects.githubusercontent.com/file","https://api.github.com/file"})
-                CheckDownload(next,Payload,bad,false);
-            string sum=Installer.Digest(Encoding.UTF8.GetBytes(Payload))+"  Sight.exe\n";
-            var fallback=Release("v3.0",Package("")+",{\"name\":\"SHA256.txt\",\"id\":126,\"state\":\"uploaded\",\"size\":"+sum.Length+"}");
-            CheckDownload(fallback,Payload,null,true,sum);
-            CheckDownload(fallback,Payload,null,false,sum.Replace("Sight.exe","Other.exe"));
-            CheckDownload(fallback,"edited",null,false,sum);
-            Check(!Installer.Digest(Encoding.ASCII.GetBytes("a")).Equals(Installer.Digest(Encoding.ASCII.GetBytes("b"))),"Distinct integrity checks");
         }
         static void PumpUntil(Func<bool> condition) {
             var limit=System.Diagnostics.Stopwatch.StartNew();
@@ -384,19 +280,16 @@ namespace Sight {
             ClickAt(575,34);ClickAt(575,34);
             PumpUntil(()=>calls>0);
             Check(calls==1 && updateRequest!=null && !Available(CheckId) && Spinner,"Prevent duplicate requests");
-            Check(!Available(ScreenId),"Keep screen menu out of the transfer controls");
+            Check(Available(ScreenId),"Checking never prevents selecting a display");
             ClickAt(620,150);
             Check(settings.Style==Shape.Dot,"Editing stays responsive");
-            var transfer=new TaskCompletionSource<Installer>();
-            prepareUpdate=(plan,progress,cancel)=>{
-                cancel.Register(()=>transfer.TrySetCanceled());
-                progress.Report(42);
-                return transfer.Task;
-            };
+            string opened=null;
+            launchPage=page=>opened=page;
             pending.SetResult(Release("v2.10.0"));
-            PumpUntil(()=>downloadPercent==42);
             PumpUntil(()=>update!=null);
-            Check(update.State==UpdateState.Newer && names[ViewUpdate]=="View release" && Spinner && names[UpdateAction]=="Cancel","Automatic download state");
+            Check(update.State==UpdateState.Newer && updateTitle=="Update available" &&
+                names[ViewUpdate]=="View release" && !Spinner && names[UpdateAction]=="Dismiss" &&
+                updateRequest==null && opened==null,"Show an available release without installing or opening a browser");
             Check(AccessibilityObject.GetChildCount()==TrayBtn+4 && AccessibilityObject.GetChild(ChildIndex(ViewUpdate)).Description.Contains("2.10.0"),
                 "Expose update details to accessibility clients");
             now+=300;
@@ -406,14 +299,21 @@ namespace Sight {
             Key(Keys.Shift|Keys.Tab);Check(focused==UpdateAction,"Wrap popup focus");
             Key(Keys.Escape);
             PumpUntil(()=>updateRequest==null);
-            Check(transfer.Task.IsCanceled && update==null && !Available(ViewUpdate),"Escape cancels a transfer");
-            transfer=new TaskCompletionSource<Installer>();
-            ClickAt(575,34);PumpUntil(()=>downloadPercent==42 && update!=null);
-            ClickAt(642,102);
-            Check(update==null && CanCancelInHeader && Available(CheckId) &&
-                ItemLabel(CheckId).Contains("Cancel") && !transfer.Task.IsCanceled,"Dismiss leaves toolbar cancel available");
-            ClickAt(575,34);PumpUntil(()=>updateRequest==null);
-            Check(transfer.Task.IsCanceled && !CanCancelInHeader,"Toolbar cancels a hidden transfer");
+            Check(opened==null && update==null && !Available(ViewUpdate) && updateAvailable!=null,
+                "Escape dismisses the notice and keeps the badge");
+            Press(CheckId);PumpUntil(()=>update!=null);
+            Press(UpdateAction);
+            Check(opened==null && update==null && !closing,"Dismiss never opens GitHub or exits Sight");
+            Press(CheckId);PumpUntil(()=>update!=null);
+            Press(ViewUpdate);
+            Check(opened==Updates.Project+"/releases/tag/v2.10.0" && update==null && !closing,
+                "Only the release link opens GitHub, using the configured repo and stable tag");
+            var waiting=new TaskCompletionSource<UpdateResult>();
+            checkForUpdates=token=>{token.Register(()=>waiting.TrySetCanceled());return waiting.Task;};
+            Press(CheckId);
+            Key(Keys.Escape);
+            PumpUntil(()=>updateRequest==null);
+            Check(update==null && !closing,"Escape cancels an in-flight check without an error notice");
             checkForUpdates=token=>Task.FromResult(new UpdateResult(UpdateState.Access));
             ClickAt(575,34);
             PumpUntil(()=>update!=null);
@@ -424,7 +324,7 @@ namespace Sight {
             Check(names[UpdateAction]=="Try again","Timeout can be retried");
             checkForUpdates=token=>Task.FromResult(new UpdateResult(UpdateState.Current,Updates.Installed));
             ClickAt(561,201);PumpUntil(()=>update!=null && update.State==UpdateState.Current);
-            Check(updateTitle=="Sight is up to date","Successful retry");
+            Check(updateTitle=="Sight is up to date" && updateAvailable==null,"Successful retry clears the badge");
             ClickAt(561,201);Check(update==null,"Done closes update results");
             ClickAt(535,149);
             now+=500;
